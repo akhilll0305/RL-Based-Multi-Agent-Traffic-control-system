@@ -1,0 +1,2 @@
+checkpoint,n,mean_time_in_system_all,mean_travel_time,mean_waiting_time,throughput_veh_h,mean_queue,pending_insertion
+80,20,151.93203790273319,145.82019801874307,13.194127118738411,5038.651872399446,4.960835644937587,0.45

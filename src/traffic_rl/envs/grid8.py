@@ -13,7 +13,7 @@ import numpy as np
 import os
 
 from traffic_rl.envs.common import (SumoEpisodeMixin, DIRECTIONS, MIN_SWITCH_S, switch_due,
-                                    queue_feature, time_feature)
+                                    queue_feature, time_feature, moving_feature)
 
 
 class EightIntersectionEnv(SumoEpisodeMixin):
@@ -24,7 +24,8 @@ class EightIntersectionEnv(SumoEpisodeMixin):
                  num_seconds=3600,
                  delta_time=5,
                  seed=None,
-                 reward_mode='queue'):
+                 reward_mode='queue',
+                 approach=False):
         """
         8-Intersection environment with grouped cooperative control.
 
@@ -37,6 +38,7 @@ class EightIntersectionEnv(SumoEpisodeMixin):
         """
         self.net_file = net_file
         self.reward_mode = reward_mode  # 'queue' (default) or 'original' (-queue - 0.5*wait)
+        self.approach = approach        # + log1p(moving vehicles) per approach, appended last
         self.route_file = route_file
         self.use_gui = use_gui
         self.num_seconds = num_seconds
@@ -210,6 +212,9 @@ class EightIntersectionEnv(SumoEpisodeMixin):
             )
             state.append(queue_feature(neighbor_total))
 
+        if self.approach:
+            state += [moving_feature(self.edges[tls_id][d]) for d in DIRECTIONS]
+
         return np.array(state, dtype=np.float32)
 
     def _get_all_states(self):
@@ -310,8 +315,8 @@ class EightIntersectionEnv(SumoEpisodeMixin):
     # Helpers
     # ------------------------------------------------------------------
     def get_state_dim(self):
-        """8 features: 6 local + 2 neighbor queues (cooperative within group)"""
-        return 8
+        """8 features: 6 local + 2 neighbor queues (cooperative within group), + 4 moving with approach"""
+        return 12 if self.approach else 8
 
     def get_action_dim(self):
         """2 actions: keep or switch phase"""

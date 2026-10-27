@@ -33,15 +33,15 @@ OUT_DIR = 'outputs/results/rl_eval'
 
 
 def _phase0_episode(job):
-    model, k, route_file = job
+    model, k, route_file, approach, seed_base = job
     import torch
     torch.set_num_threads(1)
     from traffic_rl.envs.single import SumoEnvironment
     from traffic_rl.core.agent import DDQNAgent
     with contextlib.redirect_stdout(io.StringIO()):
-        agent = DDQNAgent(state_dim=6, action_dim=2, hidden_dim=128)
+        agent = DDQNAgent(state_dim=10 if approach else 6, action_dim=2, hidden_dim=128)
         agent.load(model)
-    env = SumoEnvironment(num_seconds=3600, delta_time=5, seed=EVAL_SEED_BASE + k,
+    env = SumoEnvironment(num_seconds=3600, delta_time=5, seed=seed_base + k, approach=approach,
                           **({'route_file': route_file} if route_file else {}))
     state, done, switches, reward = env.reset(), False, 0, 0.0
     while not done:
@@ -67,12 +67,16 @@ def main():
     p.add_argument('--episodes', type=int, default=20)
     p.add_argument('--workers', type=int, default=10)
     p.add_argument('--route-file', default=None, help='default: the env default (calibrated demand)')
+    p.add_argument('--approach', action='store_true', help='model trained with --approach')
+    p.add_argument('--eval-seed', type=int, default=EVAL_SEED_BASE,
+                   help='first SUMO seed (100000 = test, 200000 = validation)')
     args = p.parse_args()
 
     net, label, fn = PHASES[args.phase]
     label = args.label or label
     with Pool(args.workers) as pool:
-        rows = pool.map(fn, [(args.model, k, args.route_file) for k in range(args.episodes)])
+        rows = pool.map(fn, [(args.model, k, args.route_file, args.approach, args.eval_seed)
+                                 for k in range(args.episodes)])
     df = pd.DataFrame(rows).sort_values('episode')
     os.makedirs(OUT_DIR, exist_ok=True)
     out = f'{OUT_DIR}/{net}_{label}.csv'

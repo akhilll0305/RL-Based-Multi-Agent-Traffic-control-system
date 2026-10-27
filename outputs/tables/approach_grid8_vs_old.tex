@@ -1,0 +1,10 @@
+\begin{tabular}{lcccccc}
+\toprule
+Row & mean time in system all & mean travel time & mean waiting time & throughput veh h & mean queue & pending insertion \\
+\midrule
+Old DDQN ep260 & 185.88 $\pm$ 4.25 & 175.21 $\pm$ 1.71 & 16.24 $\pm$ 1.08 & 8696.97 $\pm$ 60.99 & 5.24 $\pm$ 0.34 & 0.75 $\pm$ 1.33 \\
+Webster & 193.98 $\pm$ 5.10$^{*}$ & 183.91 $\pm$ 3.71$^{*}$ & 21.05 $\pm$ 1.73$^{*}$ & 8702.23 $\pm$ 59.37$^{*}$ & 6.69 $\pm$ 0.54$^{*}$ & 3.05 $\pm$ 2.35$^{*}$ \\
+DDQN+approach ep280 & 184.79 $\pm$ 4.19$^{*}$ & 174.06 $\pm$ 2.28$^{*}$ & 15.22 $\pm$ 1.08$^{*}$ & 8701.02 $\pm$ 58.72 & 4.93 $\pm$ 0.33$^{*}$ & 0.80 $\pm$ 1.36 \\
+\bottomrule
+\end{tabular}
+% * Holm-corrected paired Wilcoxon p < 0.05 vs. Old DDQN ep260; n per row in the CSV.

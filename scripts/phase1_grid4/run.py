@@ -24,6 +24,9 @@ import matplotlib.pyplot as plt
 
 
 
+RUN_SUFFIX = ''    # --run-name X: checkpoints and results go to outputs/*/grid4_X (or cooperative_X)
+
+
 def load_widened(agent, path):
     """Load a 6-input checkpoint into a wider (cooperative) network.
 
@@ -85,7 +88,7 @@ def test_transfer(env, agents, num_episodes=10):
             episode_rewards[tls].append(episode_reward[tls])
         network_rewards.append(sum(episode_reward.values()))
     
-    env.save_episode_log(f"outputs/results/{'cooperative' if env.cooperative else 'grid4'}/transfer_trips.csv")   # trip metrics, one row per episode
+    env.save_episode_log(f"outputs/results/{'cooperative' if env.cooperative else 'grid4'}{RUN_SUFFIX}/transfer_trips.csv")   # trip metrics, one row per episode
     env.close()
     
     # Calculate statistics
@@ -142,11 +145,12 @@ def fine_tune(env, agents, num_episodes=100, target_update_freq=10, save_freq=20
     Train/fine-tune agents for multi-agent system
     """
     mode_name = "COOPERATIVE" if cooperative else "INDEPENDENT"
-    checkpoint_dir = 'outputs/checkpoints/cooperative' if cooperative else 'outputs/checkpoints/grid4'
-    history_file = 'outputs/results/cooperative/training_history.csv' if cooperative else 'outputs/results/grid4/training_history.csv'
+    name = ('cooperative' if cooperative else 'grid4') + RUN_SUFFIX
+    checkpoint_dir = f'outputs/checkpoints/{name}'
+    history_file = f'outputs/results/{name}/training_history.csv'
     
     os.makedirs(checkpoint_dir, exist_ok=True)
-    os.makedirs('outputs/results/cooperative' if cooperative else 'outputs/results/grid4', exist_ok=True)
+    os.makedirs(f'outputs/results/{name}', exist_ok=True)
     
     print("\n" + "="*70)
     if resume_from > 0:
@@ -262,7 +266,7 @@ def evaluate_multiagent(env, agents, num_episodes=20):
             episode_rewards[tls].append(episode_reward[tls])
         network_rewards.append(sum(episode_reward.values()))
     
-    env.save_episode_log(f"outputs/results/{'cooperative' if env.cooperative else 'grid4'}/eval_trips.csv")   # trip metrics, one row per episode
+    env.save_episode_log(f"outputs/results/{'cooperative' if env.cooperative else 'grid4'}{RUN_SUFFIX}/eval_trips.csv")   # trip metrics, one row per episode
     env.close()
     
     # Print results
@@ -279,7 +283,7 @@ def evaluate_multiagent(env, agents, num_episodes=20):
     print(f"\nNetwork Performance:")
     print(f"  Total Reward: {np.mean(network_rewards):.1f} ± {np.std(network_rewards):.1f}")
     print(f"  Avg per Intersection: {np.mean(network_rewards)/4:.1f}")
-    env.print_trip_summary(f"outputs/results/{'cooperative' if env.cooperative else 'grid4'}/eval_trips.csv")
+    env.print_trip_summary(f"outputs/results/{'cooperative' if env.cooperative else 'grid4'}{RUN_SUFFIX}/eval_trips.csv")
     print("="*70)
     
     return {
@@ -294,6 +298,8 @@ def main(args):
     print("Multi-Agent DDQN Traffic Light Control (4 Intersections)")
     print("="*70)
     
+    global RUN_SUFFIX
+    RUN_SUFFIX = f'_{args.run_name}' if args.run_name else ''
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -308,6 +314,7 @@ def main(args):
         seed=args.seed,
         neighbor_timing=args.neighbor_timing,
         cycle_clock_s=args.cycle_clock,
+        approach=args.approach,
         **({'route_file': args.route_file} if args.route_file else {})
     )
     
@@ -396,7 +403,7 @@ def main(args):
     
     # Phase 1: Train (if requested)
     if args.mode == 'train' or args.mode == 'all':
-        fine_tune(env, agents, num_episodes=args.episodes, target_update_freq=10, save_freq=20, cooperative=args.cooperative, resume_from=args.resume_from)
+        fine_tune(env, agents, num_episodes=args.episodes, target_update_freq=args.target_update, save_freq=20, cooperative=args.cooperative, resume_from=args.resume_from)
     
     # Phase 2: Evaluate
     if args.mode == 'evaluate' or args.mode == 'all':
@@ -444,6 +451,12 @@ if __name__ == '__main__':
     parser.add_argument('--reward-scale', type=float, default=1.0,
                        help='Multiplies the reward in the TD target (default: 1.0)')
     parser.add_argument('--loss', choices=['mse', 'huber'], default='mse')
+    parser.add_argument('--approach', action='store_true',
+                       help='Add moving vehicles per approach (4 inputs) to every state')
+    parser.add_argument('--run-name', default=None,
+                       help='Experiment name: save under outputs/checkpoints/grid4_<name> etc. (default: standard folders)')
+    parser.add_argument('--target-update', type=int, default=10,
+                       help='Copy the online network to the target network every N episodes (default: 10)')
     parser.add_argument('--eval-seed', type=int, default=100_000,
                        help='First SUMO seed of the evaluation episodes (test seeds: 100000; '
                             'use another range, e.g. 200000, for validation)')

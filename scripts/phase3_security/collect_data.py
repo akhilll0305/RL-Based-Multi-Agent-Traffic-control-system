@@ -41,6 +41,8 @@ from traffic_rl.envs.grid8_supervisor import SupervisorSumoEnvironment
 CHECKPOINT_DIR_AGENTS = "outputs/checkpoints/supervisor/agents"
 CHECKPOINT_DIR_SUPERVISORS = "outputs/checkpoints/supervisor/supervisors"
 OUTPUT_DIR = "data/security"
+CKPT_TAG = "final"        # checkpoint tag to load, e.g. episode_60
+APPROACH = False          # model trained with --approach (moving-vehicle inputs)
 
 
 def set_seed(seed: int = 42) -> None:
@@ -55,9 +57,9 @@ def set_seed(seed: int = 42) -> None:
 
 def _required_checkpoint_paths(tls_ids: List[str]) -> List[str]:
     """Return all required checkpoint file paths for baseline collection."""
-    paths = [os.path.join(CHECKPOINT_DIR_AGENTS, f"{tls}_final.pth") for tls in tls_ids]
-    paths.append(os.path.join(CHECKPOINT_DIR_SUPERVISORS, "supervisor_a_final.pth"))
-    paths.append(os.path.join(CHECKPOINT_DIR_SUPERVISORS, "supervisor_b_final.pth"))
+    paths = [os.path.join(CHECKPOINT_DIR_AGENTS, f"{tls}_{CKPT_TAG}.pth") for tls in tls_ids]
+    paths.append(os.path.join(CHECKPOINT_DIR_SUPERVISORS, f"supervisor_a_{CKPT_TAG}.pth"))
+    paths.append(os.path.join(CHECKPOINT_DIR_SUPERVISORS, f"supervisor_b_{CKPT_TAG}.pth"))
     return paths
 
 
@@ -95,7 +97,7 @@ def load_trained_system(
             epsilon_decay=1.0,
             epsilon_min=0.0,
         )
-        agent.load(os.path.join(CHECKPOINT_DIR_AGENTS, f"{tls}_final.pth"))
+        agent.load(os.path.join(CHECKPOINT_DIR_AGENTS, f"{tls}_{CKPT_TAG}.pth"))
         agent.epsilon = 0.0
         agents[tls] = agent
 
@@ -118,8 +120,8 @@ def load_trained_system(
         batch_size=64,
     )
 
-    supervisor_a.load(os.path.join(CHECKPOINT_DIR_SUPERVISORS, "supervisor_a_final.pth"))
-    supervisor_b.load(os.path.join(CHECKPOINT_DIR_SUPERVISORS, "supervisor_b_final.pth"))
+    supervisor_a.load(os.path.join(CHECKPOINT_DIR_SUPERVISORS, f"supervisor_a_{CKPT_TAG}.pth"))
+    supervisor_b.load(os.path.join(CHECKPOINT_DIR_SUPERVISORS, f"supervisor_b_{CKPT_TAG}.pth"))
 
     return agents, supervisor_a, supervisor_b
 
@@ -164,6 +166,7 @@ def collect_baseline_data(
         num_seconds=num_seconds,
         delta_time=delta_time,
         seed=sumo_seed,           # episode k uses sumo_seed+k: apart from training (42+), test (100000+) and validation (200000+)
+        approach=APPROACH,
         **({'route_file': route_file} if route_file else {}),
     )
 
@@ -248,6 +251,7 @@ def save_dataset(
 
 
 def main() -> None:
+    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, OUTPUT_DIR, CKPT_TAG, APPROACH
     parser = argparse.ArgumentParser(description="Collect clean baseline state sequences for security-phase LSTM training")
     parser.add_argument("--episodes", type=int, default=100, help="Number of evaluation episodes to collect (default: 100)")
     parser.add_argument("--num-seconds", type=int, default=3600, help="Episode duration in SUMO seconds")
@@ -256,7 +260,15 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument("--sumo-seed", type=int, default=300_000, help="SUMO seed of the first episode")
     parser.add_argument("--route-file", default=None, help="Route file (default: grid8 calibrated)")
+    parser.add_argument("--ckpt-root", default=None, help="Folder with agents/ and supervisors/ (default: outputs/checkpoints/supervisor)")
+    parser.add_argument("--ckpt-tag", default="final", help="Checkpoint tag, e.g. episode_60")
+    parser.add_argument("--approach", action="store_true", help="Model trained with --approach")
+    parser.add_argument("--output-dir", default=OUTPUT_DIR)
     args = parser.parse_args()
+    if args.ckpt_root:
+        CHECKPOINT_DIR_AGENTS = os.path.join(args.ckpt_root, "agents")
+        CHECKPOINT_DIR_SUPERVISORS = os.path.join(args.ckpt_root, "supervisors")
+    OUTPUT_DIR, CKPT_TAG, APPROACH = args.output_dir, args.ckpt_tag, args.approach
 
     print("=" * 70)
     print("Collecting clean baseline data for Security Phase")

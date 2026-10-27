@@ -8,7 +8,7 @@ import numpy as np
 import os
 
 from traffic_rl.envs.common import (SumoEpisodeMixin, DIRECTIONS, MIN_SWITCH_S, switch_due,
-                                    queue_feature, time_feature)
+                                    queue_feature, time_feature, moving_feature)
 
 
 class MultiAgentSumoEnvironment(SumoEpisodeMixin):
@@ -22,7 +22,8 @@ class MultiAgentSumoEnvironment(SumoEpisodeMixin):
                  seed=None,
                  reward_mode='queue',
                  neighbor_timing=False,
-                 cycle_clock_s=None):
+                 cycle_clock_s=None,
+                 approach=False):
         """
         Multi-Agent SUMO Environment for 4 Intersections
         
@@ -37,6 +38,8 @@ class MultiAgentSumoEnvironment(SumoEpisodeMixin):
                 time since their last switch, so agents can learn to coordinate switching
             cycle_clock_s: if set, every agent also sees sin/cos of (sim time mod this cycle):
                 a shared background-cycle clock, as in coordinated-actuated control
+            approach: also give each agent log1p(moving vehicles) on each of its 4 approaches,
+                so it can see platoons coming from the upstream light before they stop
         """
         self.net_file = net_file
         self.reward_mode = reward_mode  # 'queue' (default) or 'original' (-queue - 0.5*wait)
@@ -47,6 +50,7 @@ class MultiAgentSumoEnvironment(SumoEpisodeMixin):
         self.cooperative = cooperative
         self.neighbor_timing = neighbor_timing and cooperative
         self.cycle_clock_s = cycle_clock_s
+        self.approach = approach
         self.sumo_cmd = None
         self.sumo_running = False
         
@@ -205,6 +209,11 @@ class MultiAgentSumoEnvironment(SumoEpisodeMixin):
         if self.cycle_clock_s:
             a = 2 * np.pi * (self.simulation_step % self.cycle_clock_s) / self.cycle_clock_s
             state += [np.sin(a), np.cos(a)]
+
+        if self.approach:     # appended last, so load_widened() keeps the pretrained inputs in place
+            for direction in DIRECTIONS:
+                edge = self.edges[tls_id][direction]
+                state.append(moving_feature(edge))
         
         return np.array(state, dtype=np.float32)
     
@@ -288,7 +297,7 @@ class MultiAgentSumoEnvironment(SumoEpisodeMixin):
     
     def get_state_dim(self):
         """Get state dimension (6 for independent, 8 for cooperative with 2 neighbors)"""
-        clock = 2 if self.cycle_clock_s else 0
+        clock = (2 if self.cycle_clock_s else 0) + (4 if self.approach else 0)
         if self.neighbor_timing:
             return 6 + 2 * 3 + clock  # + per neighbour: total queue, phase, time since switch
         if self.cooperative:

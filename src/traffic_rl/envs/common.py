@@ -45,6 +45,12 @@ def queue_feature(q):
     return float(np.log1p(q))
 
 
+def moving_feature(edge):
+    """log1p of the vehicles still moving on an approach: the platoon heading for the stop line."""
+    return queue_feature(traci.edge.getLastStepVehicleNumber(edge)
+                         - traci.edge.getLastStepHaltingNumber(edge))
+
+
 def time_feature(time_since_change):
     """Seconds since the last switch, scaled to [0, ~1]; it can't exceed the maximum green."""
     return min(time_since_change, MAX_SWITCH_S) / MAX_GREEN_S

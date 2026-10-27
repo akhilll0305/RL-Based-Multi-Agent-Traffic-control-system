@@ -35,6 +35,9 @@ from traffic_rl.supervisor.agent import SupervisorAgent
 CHECKPOINT_DIR_AGENTS = "outputs/checkpoints/supervisor/agents"
 CHECKPOINT_DIR_SUPERVISORS = "outputs/checkpoints/supervisor/supervisors"
 RESULTS_DIR = "outputs/results/security"
+LSTM_CHECKPOINT = "outputs/checkpoints/security/lstm_predictor.pth"
+CKPT_TAG = "final"        # checkpoint tag to load, e.g. episode_60
+APPROACH = False          # model trained with --approach (moving-vehicle inputs)
 SCENARIOS = ["baseline", "guard", "attack", "defense", "unreliable", "secure"]
 METRICS = ('mean_time_in_system_all', 'mean_travel_time', 'mean_time_loss', 'mean_waiting_time',
            'throughput_veh_h', 'pending_insertion', 'mean_queue', 'unfinished')
@@ -61,7 +64,7 @@ def load_trained_system(
             epsilon_decay=1.0,
             epsilon_min=0.0,
         )
-        ckpt_path = os.path.join(CHECKPOINT_DIR_AGENTS, f"{tls}_final.pth")
+        ckpt_path = os.path.join(CHECKPOINT_DIR_AGENTS, f"{tls}_{CKPT_TAG}.pth")
         if not os.path.exists(ckpt_path):
             raise FileNotFoundError(f"Missing agent checkpoint: {ckpt_path}")
         agent.load(ckpt_path)
@@ -87,8 +90,8 @@ def load_trained_system(
         batch_size=64,
     )
 
-    sup_a_ckpt = os.path.join(CHECKPOINT_DIR_SUPERVISORS, "supervisor_a_final.pth")
-    sup_b_ckpt = os.path.join(CHECKPOINT_DIR_SUPERVISORS, "supervisor_b_final.pth")
+    sup_a_ckpt = os.path.join(CHECKPOINT_DIR_SUPERVISORS, f"supervisor_a_{CKPT_TAG}.pth")
+    sup_b_ckpt = os.path.join(CHECKPOINT_DIR_SUPERVISORS, f"supervisor_b_{CKPT_TAG}.pth")
     if not os.path.exists(sup_a_ckpt):
         raise FileNotFoundError(f"Missing supervisor checkpoint: {sup_a_ckpt}")
     if not os.path.exists(sup_b_ckpt):
@@ -244,7 +247,7 @@ def _build_security_layer(mode: str, seed: int = 42, attack_type: str = "random"
         z_threshold=z_threshold,
         packet_loss_prob=0.05,
         max_delay_steps=3,
-        lstm_checkpoint="outputs/checkpoints/security/lstm_predictor.pth",
+        lstm_checkpoint=LSTM_CHECKPOINT,
         seed=seed,
     )
 
@@ -283,6 +286,7 @@ def run_all_scenarios(
         use_gui=False,
         num_seconds=num_seconds,
         delta_time=delta_time,
+        approach=APPROACH,
         **routes,
     )
     agents, supervisor_a, supervisor_b = load_trained_system(bootstrap_env)
@@ -296,6 +300,7 @@ def run_all_scenarios(
             use_gui=use_gui,
             num_seconds=num_seconds,
             delta_time=delta_time,
+        approach=APPROACH,
             seed=eval_seed,       # the shared test seeds, so 'baseline' matches the Phase 2 evaluation
             **routes,
         )
@@ -327,6 +332,7 @@ def run_all_scenarios(
 
 
 def main() -> None:
+    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, RESULTS_DIR, LSTM_CHECKPOINT, CKPT_TAG, APPROACH
     parser = argparse.ArgumentParser(description="Run all security scenarios sequentially")
     parser.add_argument("--episodes", type=int, default=20, help="Episodes per scenario")
     parser.add_argument("--gui", action="store_true", help="Run SUMO with GUI")
@@ -352,7 +358,17 @@ def main() -> None:
                         help="Vehicles between reading and LSTM forecast that count as an alarm")
     parser.add_argument("--spike-rollback", action="store_true",
                         help="Residual detector: erase one-step spikes from the detector history")
+    parser.add_argument("--ckpt-root", default=None, help="Folder with agents/ and supervisors/ (default: outputs/checkpoints/supervisor)")
+    parser.add_argument("--ckpt-tag", default="final", help="Checkpoint tag, e.g. episode_60")
+    parser.add_argument("--approach", action="store_true", help="Model trained with --approach")
+    parser.add_argument("--lstm-checkpoint", default=LSTM_CHECKPOINT)
+    parser.add_argument("--results-dir", default=RESULTS_DIR)
     args = parser.parse_args()
+    if args.ckpt_root:
+        CHECKPOINT_DIR_AGENTS = os.path.join(args.ckpt_root, "agents")
+        CHECKPOINT_DIR_SUPERVISORS = os.path.join(args.ckpt_root, "supervisors")
+    RESULTS_DIR, LSTM_CHECKPOINT = args.results_dir, args.lstm_checkpoint
+    CKPT_TAG, APPROACH = args.ckpt_tag, args.approach
     out_dir = os.path.join(RESULTS_DIR, args.attack_type + args.tag)
 
     results = run_all_scenarios(

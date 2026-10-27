@@ -8,7 +8,7 @@ import numpy as np
 import os
 
 from traffic_rl.envs.common import (SumoEpisodeMixin, DIRECTIONS, MIN_SWITCH_S, switch_due,
-                                    queue_feature, time_feature)
+                                    queue_feature, time_feature, moving_feature)
 
 
 class SumoEnvironment(SumoEpisodeMixin):
@@ -19,7 +19,8 @@ class SumoEnvironment(SumoEpisodeMixin):
                  num_seconds=3600,
                  delta_time=5,
                  seed=None,
-                 reward_mode='queue'):
+                 reward_mode='queue',
+                 approach=False):
         """
         SUMO Environment for Traffic Light Control
         
@@ -42,6 +43,7 @@ class SumoEnvironment(SumoEpisodeMixin):
         self.sumo_running = False
         self.sumocfg = "sumo_files/single/simulation.sumocfg"
         self.reward_mode = reward_mode
+        self.approach = approach     # + log1p(moving vehicles) per approach, appended last
 
         # Traffic light ID
         self.tls_id = "center"
@@ -153,6 +155,9 @@ class SumoEnvironment(SumoEpisodeMixin):
             self.current_phase,
             time_feature(self.time_since_last_change)
         ], dtype=np.float32)
+        if self.approach:
+            state = np.concatenate([state, np.array(
+                [moving_feature(self.edges[d]) for d in DIRECTIONS], dtype=np.float32)])
         
         return state
     

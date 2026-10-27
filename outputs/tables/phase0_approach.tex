@@ -1,0 +1,11 @@
+\begin{tabular}{lcccccc}
+\toprule
+Row & mean time in system all & mean travel time & mean waiting time & throughput veh h & mean queue & pending insertion \\
+\midrule
+Webster & 45.47 $\pm$ 0.40 & 42.78 $\pm$ 0.12 & 4.36 $\pm$ 0.06 & 3375.96 $\pm$ 42.15 & 5.08 $\pm$ 0.10 & 3.65 $\pm$ 3.59 \\
+DDQN old (final) & 45.58 $\pm$ 0.40$^{*}$ & 42.85 $\pm$ 0.10$^{*}$ & 4.43 $\pm$ 0.10$^{*}$ & 3376.41 $\pm$ 41.85 & 5.14 $\pm$ 0.13$^{*}$ & 1.75 $\pm$ 3.11$^{*}$ \\
+DDQN old (val-selected ep200) & 45.25 $\pm$ 0.38$^{*}$ & 42.52 $\pm$ 0.13$^{*}$ & 4.04 $\pm$ 0.06$^{*}$ & 3375.86 $\pm$ 41.24 & 4.77 $\pm$ 0.08$^{*}$ & 1.75 $\pm$ 3.06$^{*}$ \\
+DDQN + approach (val-selected ep900) & 45.25 $\pm$ 0.34$^{*}$ & 42.51 $\pm$ 0.11$^{*}$ & 4.10 $\pm$ 0.08$^{*}$ & 3375.71 $\pm$ 42.65 & 4.83 $\pm$ 0.10$^{*}$ & 1.85 $\pm$ 3.22$^{*}$ \\
+\bottomrule
+\end{tabular}
+% * Holm-corrected paired Wilcoxon p < 0.05 vs. Webster; n per row in the CSV.

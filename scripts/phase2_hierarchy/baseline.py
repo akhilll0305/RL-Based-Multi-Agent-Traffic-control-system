@@ -291,6 +291,10 @@ def main(args):
     print("=" * 70)
 
     set_seed(args.seed)
+    global CHECKPOINT_DIR, RESULTS_DIR
+    if args.run_name:
+        CHECKPOINT_DIR += f'_{args.run_name}'
+        RESULTS_DIR += f'_{args.run_name}'
 
     # Generate SUMO files if needed
     if not os.path.exists('sumo_files/grid8/network.net.xml'):
@@ -303,6 +307,7 @@ def main(args):
         num_seconds=args.num_seconds,
         delta_time=args.delta_time,
         seed=args.seed,           # SUMO seed seed+k for episode k (eval seeds start at 100000)
+        approach=args.approach,
         **({'route_file': args.route_file} if args.route_file else {})
     )
     print(f"  Episode duration: {args.num_seconds}s  |  Delta-time: {args.delta_time}s  |  Steps/ep: {args.num_seconds // args.delta_time}")
@@ -365,7 +370,8 @@ def main(args):
         print("="*70)
         for tls in env.tls_ids:
             source = WEIGHT_MAP[tls]
-            path = f'outputs/checkpoints/cooperative/{source}_final.pth'
+            path = (args.init_ckpt.format(tls=source) if args.init_ckpt
+                    else f'outputs/checkpoints/cooperative/{source}_final.pth')
             if os.path.exists(path):
                 agents[tls].load(path)
                 agents[tls].epsilon = args.epsilon      # load() restores the checkpoint's ε and lr
@@ -427,6 +433,13 @@ if __name__ == '__main__':
                         help='Route file (default: sumo_files/grid8/calibrated.rou.xml)')
     parser.add_argument('--seed', type=int, default=42,
                         help='Random seed')
+
+    parser.add_argument('--approach', action='store_true',
+                        help='Add moving vehicles per approach (4 inputs) to every agent state')
+    parser.add_argument('--run-name', default=None,
+                        help='Experiment name: checkpoints/results go to <standard folder>_<name>')
+    parser.add_argument('--init-ckpt', default=None,
+                        help='Starting weights, a path with {tls} (default: the standard final checkpoints)')
 
     args = parser.parse_args()
     main(args)

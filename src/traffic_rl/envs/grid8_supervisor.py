@@ -20,7 +20,7 @@ import numpy as np
 import os
 
 from traffic_rl.envs.common import (SumoEpisodeMixin, DIRECTIONS, MIN_SWITCH_S, switch_due,
-                                    queue_feature, time_feature)
+                                    queue_feature, time_feature, moving_feature)
 
 
 class SupervisorSumoEnvironment(SumoEpisodeMixin):
@@ -31,7 +31,8 @@ class SupervisorSumoEnvironment(SumoEpisodeMixin):
                  num_seconds=3600,
                  delta_time=5,
                  seed=None,
-                 reward_mode='queue'):
+                 reward_mode='queue',
+                 approach=False):
         """
         8-Intersection environment designed to work with SupervisorAgent.
 
@@ -48,6 +49,7 @@ class SupervisorSumoEnvironment(SumoEpisodeMixin):
         self.num_seconds = num_seconds
         self.delta_time  = delta_time
         self.reward_mode = reward_mode  # 'queue' (default) or 'original' (-queue - 0.5*wait)
+        self.approach    = approach     # + log1p(moving vehicles) per approach, after the 6 local features
         self.sumo_running = False
 
         # ── TLS IDs ────────────────────────────────────────────────
@@ -170,6 +172,8 @@ class SupervisorSumoEnvironment(SumoEpisodeMixin):
             self.current_phases[tls_id],
             time_feature(self.time_since_last_change[tls_id])
         ]
+        if self.approach:
+            state += [moving_feature(self.edges[tls_id][d]) for d in DIRECTIONS]
         return np.array(state, dtype=np.float32)
 
     def _get_all_local_states(self):
@@ -332,12 +336,12 @@ class SupervisorSumoEnvironment(SumoEpisodeMixin):
     # Helpers
     # ──────────────────────────────────────────────────────────────
     def get_state_dim(self):
-        """7-dim: 6 local features + 1 supervisor signal."""
-        return 7
+        """7-dim: 6 local features + 1 supervisor signal (11 with approach)."""
+        return self.get_local_state_dim() + 1
 
     def get_local_state_dim(self):
-        """6-dim: local features only (input to supervisor)."""
-        return 6
+        """6-dim: local features only (input to supervisor); 10 with approach."""
+        return 10 if self.approach else 6
 
     def get_action_dim(self):
         """2 actions: keep (0) or switch (1)."""

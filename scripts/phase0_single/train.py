@@ -18,6 +18,10 @@ from traffic_rl.envs.single import SumoEnvironment
 from traffic_rl.core.agent import DDQNAgent
 
 
+CKPT_DIR = 'outputs/checkpoints/single'      # run.py --run-name changes these
+RESULTS_DIR = 'outputs/results/single'
+
+
 def train_ddqn(env, agent, num_episodes=1000, target_update_freq=10, save_freq=100):
     """
     Train DDQN agent
@@ -33,8 +37,8 @@ def train_ddqn(env, agent, num_episodes=1000, target_update_freq=10, save_freq=1
         training_history: Dict with training metrics
     """
     # Create directories
-    os.makedirs('outputs/checkpoints/single', exist_ok=True)
-    os.makedirs('outputs/results/single', exist_ok=True)
+    os.makedirs(CKPT_DIR, exist_ok=True)
+    os.makedirs(RESULTS_DIR, exist_ok=True)
     
     # Training history
     training_history = {
@@ -113,11 +117,11 @@ def train_ddqn(env, agent, num_episodes=1000, target_update_freq=10, save_freq=1
         
         # Save checkpoint
         if (episode + 1) % save_freq == 0:
-            checkpoint_path = f'outputs/checkpoints/single/ddqn_episode_{episode + 1}.pth'
+            checkpoint_path = f'{CKPT_DIR}/ddqn_episode_{episode + 1}.pth'
             agent.save(checkpoint_path)
     
     # Close environment
-    env.save_episode_log('outputs/results/single/training_trips.csv')   # trip metrics, one row per episode
+    env.save_episode_log(f'{RESULTS_DIR}/training_trips.csv')   # trip metrics, one row per episode
     env.close()
     
     # Save training history to CSV
@@ -129,7 +133,7 @@ def train_ddqn(env, agent, num_episodes=1000, target_update_freq=10, save_freq=1
 
 def save_training_history(history):
     """Save training metrics to CSV"""
-    csv_path = 'outputs/results/single/training_history.csv'
+    csv_path = f'{RESULTS_DIR}/training_history.csv'
     
     with open(csv_path, 'w', newline='') as f:
         writer = csv.writer(f)

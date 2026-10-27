@@ -78,6 +78,7 @@ class SecurityLayer:
     Design constraints:
     - Queue features are indices [0..3]
     - Phase/timer features are indices [4..5] and must remain untouched by attack/defense
+    - With approach features, indices [6..9] (moving vehicles) are also left untouched
     """
 
     def __init__(
@@ -229,8 +230,8 @@ class SecurityLayer:
 
         for tls in self._tls_ids:
             state = np.array(raw_states[tls], dtype=np.float32).copy()
-            if state.shape != (6,):
-                raise ValueError(f"State for {tls} must have shape (6,), got {state.shape}")
+            if state.ndim != 1 or state.shape[0] not in (6, 10):   # 10 = with approach features
+                raise ValueError(f"State for {tls} must have shape (6,) or (10,), got {state.shape}")
 
             self.history_buffers[tls] = deque(maxlen=self.config.window_size)
             self.last_known_states[tls] = state.copy()
@@ -252,8 +253,8 @@ class SecurityLayer:
 
         for tls, state in raw_states.items():
             arr = np.array(state)
-            if arr.shape != (6,):
-                raise ValueError(f"Invalid state shape for {tls}: expected (6,), got {arr.shape}")
+            if arr.ndim != 1 or arr.shape[0] not in (6, 10):
+                raise ValueError(f"Invalid state shape for {tls}: expected (6,) or (10,), got {arr.shape}")
 
     def _copy_states(self, raw_states: Dict[str, np.ndarray]) -> Dict[str, np.ndarray]:
         """Return deep-copied state dict to preserve caller immutability."""

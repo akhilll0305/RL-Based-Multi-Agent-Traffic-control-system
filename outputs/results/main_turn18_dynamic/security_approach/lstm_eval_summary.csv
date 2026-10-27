@@ -1,0 +1,2 @@
+global_mae,global_mse,global_p95_abs_error,sample_tls,sample_episode,actual_jump_p95,pred_jump_p95,actual_jump_max,pred_jump_max
+0.6984835863113403,1.091639518737793,2.2853145599365234,tls_1,0,4.0,3.853440046310425,10.000001907348633,10.919593811035156

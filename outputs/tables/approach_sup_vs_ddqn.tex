@@ -1,0 +1,10 @@
+\begin{tabular}{lcccccc}
+\toprule
+Row & mean time in system all & mean travel time & mean waiting time & throughput veh h & mean queue & pending insertion \\
+\midrule
+DDQN new & 184.79 $\pm$ 4.19 & 174.06 $\pm$ 2.28 & 15.22 $\pm$ 1.08 & 8701.02 $\pm$ 58.72 & 4.93 $\pm$ 0.33 & 0.80 $\pm$ 1.36 \\
+Local new & 183.77 $\pm$ 3.69$^{*}$ & 172.98 $\pm$ 1.35$^{*}$ & 14.10 $\pm$ 0.56$^{*}$ & 8700.02 $\pm$ 58.17 & 4.59 $\pm$ 0.19$^{*}$ & 0.85 $\pm$ 1.57 \\
+Global new & 183.71 $\pm$ 4.21$^{*}$ & 172.97 $\pm$ 2.43$^{*}$ & 14.45 $\pm$ 0.94$^{*}$ & 8701.17 $\pm$ 59.94 & 4.69 $\pm$ 0.29$^{*}$ & 0.90 $\pm$ 1.45 \\
+\bottomrule
+\end{tabular}
+% * Holm-corrected paired Wilcoxon p < 0.05 vs. DDQN new; n per row in the CSV.

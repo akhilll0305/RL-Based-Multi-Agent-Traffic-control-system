@@ -17,6 +17,7 @@ import torch
 import argparse
 from traffic_rl.envs.single import SumoEnvironment
 from traffic_rl.core.agent import DDQNAgent
+import train as train_mod
 from train import train_ddqn
 from evaluate import (evaluate_agent, evaluate_fixed_time, evaluate_random,
                       plot_training_curves, plot_comparison)
@@ -60,7 +61,7 @@ def main(args):
         generate_all_sumo_files()
     
     # Hyperparameters
-    STATE_DIM = 6
+    STATE_DIM = 10 if args.approach else 6     # + 4 moving-vehicle inputs with --approach
     ACTION_DIM = 2
     HIDDEN_DIM = 128
     LEARNING_RATE = 0.001
@@ -85,6 +86,7 @@ def main(args):
             num_seconds=3600,
             delta_time=5,
             seed=args.seed,
+            approach=args.approach,
             **({'route_file': args.route_file} if args.route_file else {})
         )
         
@@ -112,11 +114,11 @@ def main(args):
         )
         
         # Save final model
-        agent.save('outputs/models/ddqn_traffic_final.pth')
+        agent.save(args.model_path)
         print("\nFinal model saved to models/ddqn_traffic_final.pth")
         
         # Plot training curves
-        plot_training_curves('outputs/results/single/training_history.csv')
+        plot_training_curves(f'{train_mod.RESULTS_DIR}/training_history.csv')
     
     if args.mode == 'evaluate' or args.mode == 'all':
         print("\n" + "="*60)
@@ -181,6 +183,14 @@ if __name__ == '__main__':
     parser.add_argument('--route-file', default=None,
                        help='Training route file (default: sumo_files/single/calibrated.rou.xml)')
     
+    parser.add_argument('--approach', action='store_true',
+                       help='Add the moving-vehicle count of each approach to the state')
+    parser.add_argument('--run-name', default='',
+                       help='Suffix for the checkpoint/results folders, e.g. approach')
+    
     args = parser.parse_args()
+    if args.run_name:
+        train_mod.CKPT_DIR += f'_{args.run_name}'
+        train_mod.RESULTS_DIR += f'_{args.run_name}'
     
     main(args)

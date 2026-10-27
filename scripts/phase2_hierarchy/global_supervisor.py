@@ -98,6 +98,8 @@ def partial_transfer(agent_7dim, checkpoint_path):
     old_w = old_state['network.0.weight']          # [128, 8]
     new_w = new_state['network.0.weight'].clone()  # [128, 7]
     new_w[:, :6] = old_w[:, :6]                   # copy local feature weights
+    k = new_w.shape[1] - 7                        # --approach: 4 moving inputs after the 2 neighbour queues
+    new_w[:, 6:6 + k] = old_w[:, 8:8 + k]
     # column 6 (supervisor signal weight) stays random
     new_state['network.0.weight'] = new_w
 
@@ -116,6 +118,7 @@ def partial_transfer(agent_7dim, checkpoint_path):
     old_tw = old_target['network.0.weight']
     new_tw = new_target['network.0.weight'].clone()
     new_tw[:, :6] = old_tw[:, :6]
+    new_tw[:, 6:6 + k] = old_tw[:, 8:8 + k]
     new_target['network.0.weight'] = new_tw
 
     for key in ['network.0.bias', 'network.2.weight', 'network.2.bias',
@@ -416,6 +419,12 @@ def main(args):
     print("=" * 70)
 
     set_seed(args.seed)
+    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, RESULTS_DIR
+    if args.run_name:
+        root, kind = CHECKPOINT_DIR_AGENTS.rsplit('/agents', 1)[0], f'_{args.run_name}'
+        CHECKPOINT_DIR_AGENTS = f'{root}{kind}/agents'
+        CHECKPOINT_DIR_SUPERVISORS = f'{root}{kind}/supervisors'
+        RESULTS_DIR += kind
 
     # ── Generate SUMO files if needed ─────────────────────────────
     if not os.path.exists('sumo_files/grid8/network.net.xml'):
@@ -428,6 +437,7 @@ def main(args):
         num_seconds = args.num_seconds,
         delta_time  = args.delta_time,
         seed        = args.seed,      # SUMO seed seed+k for episode k (eval seeds start at 100000)
+        approach    = args.approach,
         **({'route_file': args.route_file} if args.route_file else {})
     )
     print(f"\n  Episode duration : {args.num_seconds}s")
@@ -496,7 +506,8 @@ def main(args):
         print("  (7-dim agents: columns 0-5 from 8-dim checkpoint, col-6 is new)")
         for tls in env.tls_ids:
             src  = WEIGHT_MAP[tls]
-            path = f'outputs/checkpoints/grid8/{src}_final.pth'
+            path = (args.init_ckpt.format(tls=src) if args.init_ckpt
+                    else f'outputs/checkpoints/grid8/{src}_final.pth')
             partial_transfer(agents[tls], path)
             agents[tls].epsilon = args.epsilon
             grp = 'A' if tls in env.group_a else 'B'
@@ -515,7 +526,8 @@ def main(args):
     if args.mode in ('evaluate', 'all'):
         env2 = SupervisorSumoEnvironment(
             use_gui=args.gui, num_seconds=args.num_seconds, delta_time=args.delta_time,
-            seed=100_000, **({'route_file': args.route_file} if args.route_file else {}))
+            seed=100_000, approach=args.approach,
+            **({'route_file': args.route_file} if args.route_file else {}))
         evaluate(env2, agents, supervisor_a, supervisor_b, args.eval_episodes)
 
     print("\n" + "=" * 70)
@@ -546,6 +558,13 @@ if __name__ == '__main__':
     parser.add_argument('--seed',          type=int,   default=42)
     parser.add_argument('--route-file',    default=None,
                         help='Route file (default: sumo_files/grid8/calibrated.rou.xml)')
+
+    parser.add_argument('--approach', action='store_true',
+                        help='Add moving vehicles per approach (4 inputs) to every agent state')
+    parser.add_argument('--run-name', default=None,
+                        help='Experiment name: checkpoints/results go to <standard folder>_<name>')
+    parser.add_argument('--init-ckpt', default=None,
+                        help='Starting weights, a path with {tls} (default: the standard final checkpoints)')
 
     args = parser.parse_args()
     main(args)
