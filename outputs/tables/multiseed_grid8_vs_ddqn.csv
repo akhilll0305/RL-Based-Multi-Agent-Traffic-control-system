@@ -1,0 +1,3 @@
+Row,seeds,mean_time_in_system_all,mean_time_in_system_all_delta,mean_time_in_system_all_beat,mean_waiting_time,mean_waiting_time_delta,mean_waiting_time_beat,throughput_veh_h,throughput_veh_h_delta,throughput_veh_h_beat,mean_time_in_system_all_p,mean_waiting_time_p,throughput_veh_h_p
+Local supervisor,5,183.26 ± 0.31,-1.1670545008732631,5/5,14.17 ± 0.06,-0.6901365645738533,5/5,8701.14 ± 1.37,0.02995839112372778,3/5,5.7220458984375e-06,3.814697265625e-06,0.6676590004143834
+Global supervisor,5,183.38 ± 0.33,-1.0468478876784388,5/5,14.29 ± 0.18,-0.5691109824824085,5/5,8701.98 ± 2.38,0.8787794729560119,3/5,3.814697265625e-06,3.814697265625e-06,0.5578461436216471

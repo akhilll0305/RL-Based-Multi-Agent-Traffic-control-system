@@ -62,6 +62,7 @@ class SecurityLayerConfig:
     detector: str = "zscore"       # "zscore" (window z-score) or "residual" (|reading - LSTM forecast|)
     residual_threshold: float = 5.0  # vehicles, for detector="residual"
     spike_rollback: bool = False   # residual detector: erase one-step spikes from the history
+    full_sensor: bool = False      # with approach features: attack and screen the moving counts too
     verbose: bool = False
 
 
@@ -78,7 +79,9 @@ class SecurityLayer:
     Design constraints:
     - Queue features are indices [0..3]
     - Phase/timer features are indices [4..5] and must remain untouched by attack/defense
-    - With approach features, indices [6..9] (moving vehicles) are also left untouched
+    - With approach features, indices [6..9] (moving vehicles) are left untouched, unless
+      full_sensor: the same road sensor reports both counts, so the attacker can fake both
+      and the detector screens both (channels = [0..3] + [6..9])
     """
 
     def __init__(
@@ -102,6 +105,7 @@ class SecurityLayer:
         detector: str = "zscore",
         residual_threshold: float = 5.0,
         spike_rollback: bool = False,
+        full_sensor: bool = False,
         verbose: bool = False,
     ) -> None:
         self.config = SecurityLayerConfig(
@@ -124,6 +128,7 @@ class SecurityLayer:
             detector=detector,
             residual_threshold=residual_threshold,
             spike_rollback=spike_rollback,
+            full_sensor=full_sensor,
             verbose=verbose,
         )
 
@@ -133,6 +138,8 @@ class SecurityLayer:
 
         # Initialized on first process(...) call based on observed tls_ids.
         self._tls_ids: Optional[List[str]] = None
+        # State indices the attacker and detector work on (set from the first state seen)
+        self._ch: Optional[np.ndarray] = None
 
         # Rolling queue history: tls_id -> deque of queue vectors shape (4,)
         self.history_buffers: Dict[str, Deque[np.ndarray]] = {}
@@ -237,7 +244,7 @@ class SecurityLayer:
             self.last_known_states[tls] = state.copy()
             self.delay_buffers[tls] = deque()
             self._true_history[tls] = deque(maxlen=self.config.campaign_steps)
-            self._streak[tls] = np.zeros(4, dtype=np.int32)
+            self._streak[tls] = np.zeros(len(self._ch), dtype=np.int32)
         self._campaigns = {}
 
     def reset(self) -> None:
@@ -273,9 +280,12 @@ class SecurityLayer:
 
         # The envs encode queues as log1p(count). Attacks, detection and the LSTM work on the
         # car counts a detector would report, so decode here and encode again on the way out.
+        if self._ch is None:
+            self._set_channels(len(next(iter(raw_states.values()))))
+        ch = self._ch
         states = self._copy_states(raw_states)
         for s in states.values():
-            s[:4] = np.expm1(s[:4])
+            s[ch] = np.expm1(s[ch])
 
         if self._tls_ids is None:
             self._initialize_state_buffers(states)
@@ -315,13 +325,23 @@ class SecurityLayer:
         self._validate_input_states(output)
         output = self._copy_states(output)
         for s in output.values():
-            s[:4] = np.log1p(np.maximum(s[:4], 0.0))
+            s[ch] = np.log1p(np.maximum(s[ch], 0.0))
         return output
+
+    def _set_channels(self, state_len: int) -> None:
+        if self.config.full_sensor:
+            if state_len != 10:
+                raise ValueError("full_sensor needs states with approach features (shape (10,))")
+            self._ch = np.array([0, 1, 2, 3, 6, 7, 8, 9])
+        else:
+            self._ch = np.arange(4)
+        if self.config.mode in DEFENSE_MODES and self.lstm_model.input_size != len(self._ch):
+            raise ValueError(f"LSTM has {self.lstm_model.input_size} channels, the detector screens {len(self._ch)}")
 
     def _update_history_buffers(self, states: Dict[str, np.ndarray]) -> None:
         """Append current queue vectors (indices 0..3) to rolling history buffers."""
         for tls, state in states.items():
-            self.history_buffers[tls].append(np.array(state[:4], dtype=np.float32).copy())
+            self.history_buffers[tls].append(np.array(state[self._ch], dtype=np.float32).copy())
 
     def _apply_fdi_attack(self, states: Dict[str, np.ndarray], step: int) -> Dict[str, np.ndarray]:
         """Apply the configured false-data-injection attack to queue indices 0..3.
@@ -339,10 +359,10 @@ class SecurityLayer:
 
         self._attacked_mask = {}
         for tls in attacked:
-            true_q = np.array(states[tls][:4], dtype=np.float32)
+            true_q = np.array(states[tls][self._ch], dtype=np.float32)
             new_q = np.maximum(attack(tls, true_q.copy()), 0.0).astype(np.float32)
             self._true_history[tls].append(true_q)
-            attacked[tls][:4] = new_q
+            attacked[tls][self._ch] = new_q
             mask = np.abs(new_q - true_q) > 1e-6
             self._attacked_mask[tls] = mask
             for lane in np.flatnonzero(mask):
@@ -417,8 +437,10 @@ class SecurityLayer:
         camp = self._start_campaign(tls)
         if camp is not None:
             if camp["t"] == 0:
-                camp["lane"] = int(np.argmax(q))     # the longest queue when the campaign starts
+                camp["lane"] = int(np.argmax(q[:4]))  # the longest queue when the campaign starts
             q[camp["lane"]] = 0.0
+            if len(q) == 8:
+                q[camp["lane"] + 4] = 0.0            # full sensor: the approach reports no cars at all
             self._end_campaign_step(tls, camp)
         return q
 
@@ -427,19 +449,20 @@ class SecurityLayer:
         corrected = self._copy_states(states)
 
         for tls in corrected:
-            queue_now = np.array(corrected[tls][:4], dtype=np.float32)
+            queue_now = np.array(corrected[tls][self._ch], dtype=np.float32)
             hist = self.history_buffers[tls]
 
-            truth = self._attacked_mask.get(tls, np.zeros(4, dtype=bool))
+            n_ch = len(self._ch)
+            truth = self._attacked_mask.get(tls, np.zeros(n_ch, dtype=bool))
 
             # Need sufficient history before z-score detection.
             min_history = min(10, self.config.window_size)
             if len(hist) < min_history:
-                self._score(np.zeros(4), np.zeros(4, dtype=bool), truth)
+                self._score(np.zeros(n_ch), np.zeros(n_ch, dtype=bool), truth)
                 hist.append(queue_now.copy())
                 continue
 
-            history_arr = np.stack(list(hist), axis=0)  # (k, 4)
+            history_arr = np.stack(list(hist), axis=0)  # (k, channels)
             # Most recent window_size history for the LSTM prediction.
             if len(hist) >= self.config.window_size:
                 seq = np.stack(list(hist)[-self.config.window_size :], axis=0)
@@ -492,7 +515,7 @@ class SecurityLayer:
 
                     old_values = queue_now.copy()
                     for lane in flagged:
-                        corrected[tls][lane] = float(max(pred[lane], 0.0))
+                        corrected[tls][self._ch[lane]] = float(max(pred[lane], 0.0))
                 else:
                     old_values = queue_now.copy()
 
@@ -502,7 +525,7 @@ class SecurityLayer:
                     "flagged_lanes": flagged.astype(int).tolist(),
                     "z_scores": z.astype(float).tolist(),
                     "before": old_values.astype(float).tolist(),
-                    "after": np.array(corrected[tls][:4], dtype=np.float32).astype(float).tolist(),
+                    "after": np.array(corrected[tls][self._ch], dtype=np.float32).astype(float).tolist(),
                 }
                 self.detection_log.append(event)
                 self.total_detection_events += 1
@@ -515,7 +538,7 @@ class SecurityLayer:
 
             if self.config.detector == "residual" and (raw_flag & ~flag_mask).any():
                 self._pending[tls] = (raw_flag & ~flag_mask, np.maximum(pred, 0.0).astype(np.float32))
-            hist.append(np.array(corrected[tls][:4], dtype=np.float32).copy())
+            hist.append(np.array(corrected[tls][self._ch], dtype=np.float32).copy())
 
         return corrected
 

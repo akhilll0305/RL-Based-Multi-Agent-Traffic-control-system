@@ -1,0 +1,4 @@
+python scripts/phase0_single/run.py --mode train --episodes 900 --seed 1042 --run-name s1042 --model-path outputs/models/ddqn_traffic_final_s1042.pth > logs/ms_p0_s1042.log 2>&1
+python scripts/phase0_single/run.py --mode train --episodes 900 --seed 2042 --run-name s2042 --model-path outputs/models/ddqn_traffic_final_s2042.pth > logs/ms_p0_s2042.log 2>&1
+python scripts/phase0_single/run.py --mode train --episodes 900 --seed 3042 --run-name s3042 --model-path outputs/models/ddqn_traffic_final_s3042.pth > logs/ms_p0_s3042.log 2>&1
+python scripts/phase0_single/run.py --mode train --episodes 900 --seed 4042 --run-name s4042 --model-path outputs/models/ddqn_traffic_final_s4042.pth > logs/ms_p0_s4042.log 2>&1

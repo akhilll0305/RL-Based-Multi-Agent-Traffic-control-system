@@ -43,6 +43,7 @@ CHECKPOINT_DIR_SUPERVISORS = "outputs/checkpoints/supervisor/supervisors"
 OUTPUT_DIR = "data/security"
 CKPT_TAG = "final"        # checkpoint tag to load, e.g. episode_60
 APPROACH = False          # model trained with --approach (moving-vehicle inputs)
+FULL_SENSOR = False       # also record the moving-vehicle counts (state indices 6..9)
 
 
 def set_seed(seed: int = 42) -> None:
@@ -138,7 +139,8 @@ def extract_queue_matrix(local_states: Dict[str, np.ndarray], tls_ids: List[str]
         np.ndarray shape (8, 4) with queue values for [N,S,E,W].
     """
     # states hold log1p(queue); record the car counts
-    return np.expm1(np.stack([local_states[tls][:4] for tls in tls_ids], axis=0)).astype(np.float32)
+    idx = [0, 1, 2, 3, 6, 7, 8, 9] if FULL_SENSOR else [0, 1, 2, 3]
+    return np.expm1(np.stack([local_states[tls][idx] for tls in tls_ids], axis=0)).astype(np.float32)
 
 
 def collect_baseline_data(
@@ -251,7 +253,7 @@ def save_dataset(
 
 
 def main() -> None:
-    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, OUTPUT_DIR, CKPT_TAG, APPROACH
+    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, OUTPUT_DIR, CKPT_TAG, APPROACH, FULL_SENSOR
     parser = argparse.ArgumentParser(description="Collect clean baseline state sequences for security-phase LSTM training")
     parser.add_argument("--episodes", type=int, default=100, help="Number of evaluation episodes to collect (default: 100)")
     parser.add_argument("--num-seconds", type=int, default=3600, help="Episode duration in SUMO seconds")
@@ -264,11 +266,14 @@ def main() -> None:
     parser.add_argument("--ckpt-tag", default="final", help="Checkpoint tag, e.g. episode_60")
     parser.add_argument("--approach", action="store_true", help="Model trained with --approach")
     parser.add_argument("--output-dir", default=OUTPUT_DIR)
+    parser.add_argument("--full-sensor", action="store_true",
+                        help="Record queue and moving-vehicle counts (needs --approach)")
     args = parser.parse_args()
     if args.ckpt_root:
         CHECKPOINT_DIR_AGENTS = os.path.join(args.ckpt_root, "agents")
         CHECKPOINT_DIR_SUPERVISORS = os.path.join(args.ckpt_root, "supervisors")
     OUTPUT_DIR, CKPT_TAG, APPROACH = args.output_dir, args.ckpt_tag, args.approach
+    FULL_SENSOR = args.full_sensor
 
     print("=" * 70)
     print("Collecting clean baseline data for Security Phase")

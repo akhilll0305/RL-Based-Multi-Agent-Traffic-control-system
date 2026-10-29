@@ -81,9 +81,9 @@ def load_split_dataset(states_path: str, meta_path: str) -> DatasetBundle:
         raise FileNotFoundError(f"States file not found: {states_path}")
 
     states = np.load(states_path).astype(np.float32)
-    if states.ndim != 3 or states.shape[2] != 4:
+    if states.ndim != 3 or states.shape[2] not in (4, 8):   # 8 = queue + moving per approach
         raise ValueError(
-            f"Expected states shape (steps, intersections, 4), got {states.shape}"
+            f"Expected states shape (steps, intersections, 4 or 8), got {states.shape}"
         )
 
     episode_lengths = _load_npz_metadata(meta_path)
@@ -223,11 +223,12 @@ def train_lstm(args: argparse.Namespace) -> None:
         num_workers=0,
     )
 
+    n_ch = train_bundle.states.shape[2]
     model = TrafficLSTM(
-        input_size=4,
+        input_size=n_ch,
         hidden_size=args.hidden_size,
         num_layers=1,
-        output_size=4,
+        output_size=n_ch,
         device=device,
     )
 

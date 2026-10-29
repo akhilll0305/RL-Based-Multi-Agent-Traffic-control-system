@@ -202,7 +202,7 @@ def plot_training_curves(history_csv='outputs/results/single/training_history.cs
     axes[1, 1].grid(True)
     
     plt.tight_layout()
-    plt.savefig('outputs/results/single/training_curves.png', dpi=300)
+    plt.savefig(_pathlib.Path(history_csv).with_name('training_curves.png'), dpi=300)   # next to its history
     print("Training curves saved to results/training_curves.png")
     plt.close()
 

@@ -38,6 +38,7 @@ RESULTS_DIR = "outputs/results/security"
 LSTM_CHECKPOINT = "outputs/checkpoints/security/lstm_predictor.pth"
 CKPT_TAG = "final"        # checkpoint tag to load, e.g. episode_60
 APPROACH = False          # model trained with --approach (moving-vehicle inputs)
+FULL_SENSOR = False       # attacker and detector see queue and moving-vehicle counts
 SCENARIOS = ["baseline", "guard", "attack", "defense", "unreliable", "secure"]
 METRICS = ('mean_time_in_system_all', 'mean_travel_time', 'mean_time_loss', 'mean_waiting_time',
            'throughput_veh_h', 'pending_insertion', 'mean_queue', 'unfinished')
@@ -249,6 +250,7 @@ def _build_security_layer(mode: str, seed: int = 42, attack_type: str = "random"
         max_delay_steps=3,
         lstm_checkpoint=LSTM_CHECKPOINT,
         seed=seed,
+        full_sensor=FULL_SENSOR,
     )
 
 
@@ -332,7 +334,7 @@ def run_all_scenarios(
 
 
 def main() -> None:
-    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, RESULTS_DIR, LSTM_CHECKPOINT, CKPT_TAG, APPROACH
+    global CHECKPOINT_DIR_AGENTS, CHECKPOINT_DIR_SUPERVISORS, RESULTS_DIR, LSTM_CHECKPOINT, CKPT_TAG, APPROACH, FULL_SENSOR
     parser = argparse.ArgumentParser(description="Run all security scenarios sequentially")
     parser.add_argument("--episodes", type=int, default=20, help="Episodes per scenario")
     parser.add_argument("--gui", action="store_true", help="Run SUMO with GUI")
@@ -363,12 +365,14 @@ def main() -> None:
     parser.add_argument("--approach", action="store_true", help="Model trained with --approach")
     parser.add_argument("--lstm-checkpoint", default=LSTM_CHECKPOINT)
     parser.add_argument("--results-dir", default=RESULTS_DIR)
+    parser.add_argument("--full-sensor", action="store_true",
+                        help="Attack and screen the moving-vehicle counts too (needs --approach and an 8-channel LSTM)")
     args = parser.parse_args()
     if args.ckpt_root:
         CHECKPOINT_DIR_AGENTS = os.path.join(args.ckpt_root, "agents")
         CHECKPOINT_DIR_SUPERVISORS = os.path.join(args.ckpt_root, "supervisors")
     RESULTS_DIR, LSTM_CHECKPOINT = args.results_dir, args.lstm_checkpoint
-    CKPT_TAG, APPROACH = args.ckpt_tag, args.approach
+    CKPT_TAG, APPROACH, FULL_SENSOR = args.ckpt_tag, args.approach, args.full_sensor
     out_dir = os.path.join(RESULTS_DIR, args.attack_type + args.tag)
 
     results = run_all_scenarios(
