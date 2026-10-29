@@ -32,7 +32,7 @@ for kind, e in re.findall(r'\\(begin|end)\{([^}]+)\}', body):
 print('environment mismatches:', bad, '| unclosed:', stack)
 nb = re.sub(r'\\[{}]', '', body)
 print('brace balance ({ minus }):', nb.count('{') - nb.count('}'))
-for para in re.split(r'\n\s*\n', body.replace('\\$', '')):
+for para in re.split(r'\n\s*\n', re.sub(r'(?<!\\)\\\$', '', body)):
     if para.count('$') % 2:
         print('odd number of $ in paragraph:', para.strip()[:90])
 print('non-ASCII characters:', sorted({c for c in body if ord(c) > 127}))
@@ -56,11 +56,11 @@ for n, raw in enumerate(lines, 1):
         continue
     if math_open or n > bib_start + 1 and r'\url' in line:
         continue
-    t = re.sub(r'\\\$', '', line)
+    t = re.sub(r'(?<!\\)\\\$', '', line)
     if t.count('$') % 2 and not re.search(r'\\(begin|end)\{tabular', t):
         problems.append((n, 'odd number of $ on the line (inline math split over lines?)', raw.strip()[:90]))
     text = re.sub(r'\$[^$]*\$', ' ', t)                                   # drop inline math
-    text = re.sub(r'\\(label|ref|eqref|cite|includegraphics|url|graphicspath|begin|end|bibitem)(\[[^]]*\])?'
+    text = re.sub(r'\\(label|ref|eqref|cite|includegraphics|url|graphicspath|begin|end|bibitem|input)(\[[^]]*\])?'
                   r'\{[^}]*\}', ' ', text)
     for ch, msg in (('#', 'unescaped #'), ('_', 'unescaped _ outside math'), ('^', '^ outside math')):
         if re.search(r'(?<!\\)' + re.escape(ch), text):
@@ -108,3 +108,24 @@ for m in re.finditer(r'\\begin\{(figure|table)\}(.*?)\\end\{\1\}', body, re.S):
     elif blk.index(r'\label') < blk.index(r'\caption'):
         print('   label before caption (wrong number) at line', body[:m.start()].count('\n') + 1)
 print('float check done')
+
+# ---- files pulled in with \input (e.g. the TikZ architecture figure) ----
+for name in re.findall(r'\\input\{([^}]+)\}', body):
+    f = TEX.parent / name
+    if not f.exists():
+        print('   input file missing:', f)
+        continue
+    t = f.read_text(encoding='utf-8')
+    tb = re.sub(r'(?<!\\)%.*', '', t)
+    nb = re.sub(r'\\[{}]', '', tb)
+    stack, bad = [], []
+    for kind, e in re.findall(r'\\(begin|end)\{([^}]+)\}', tb):
+        if kind == 'begin':
+            stack.append(e)
+        elif not stack or stack.pop() != e:
+            bad.append(e)
+    # an escaped dollar is \$ but not \\$ (a line break followed by math)
+    odd = [n for n, l in enumerate(tb.split('\n'), 1) if re.sub(r'(?<!\\)\\\$', '', l).count('$') % 2]
+    print(f'{name}: braces {nb.count("{") - nb.count("}")}, brackets {tb.count("[") - tb.count("]")}, '
+          f'parentheses {tb.count("(") - tb.count(")")}, environments {bad or "ok"} unclosed {stack or "none"}, '
+          f'lines with odd $: {odd or "none"}, non-ASCII: {sorted({c for c in t if ord(c) > 127}) or "none"}')
