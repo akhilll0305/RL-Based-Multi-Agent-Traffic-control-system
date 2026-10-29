@@ -56,3 +56,6 @@ outputs/archive/
 outputs/checkpoints/candidate_*/
 outputs/checkpoints/main_turn18_dynamic/
 outputs/checkpoints/single_dynamic/
+
+# preview images of the paper figures (the PDFs are tracked)
+outputs/paper_figs/*.png

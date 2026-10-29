@@ -1,0 +1,4 @@
+net,signals,edges,lanes_per_approach,speed_ms,approach_len_m,inner_link_m,demand_veh_h
+single,1,8,[2],[13.89],190-190,-,3402
+grid4,4,24,[2],[13.89],479-490,479,5220
+grid8,8,44,[2],[13.89],479-490,479,9072

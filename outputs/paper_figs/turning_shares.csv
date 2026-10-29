@@ -1,0 +1,5 @@
+net,demand,max_share,max_approach,overall_share
+grid4,original,0.545,north_to_i1,0.197
+grid4,final,0.222,i2_to_i1,0.068
+grid8,original,0.5,north_to_i1,0.17
+grid8,final,0.167,north_to_i1,0.056
