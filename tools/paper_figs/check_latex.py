@@ -36,3 +36,75 @@ for para in re.split(r'\n\s*\n', body.replace('\\$', '')):
     if para.count('$') % 2:
         print('odd number of $ in paragraph:', para.strip()[:90])
 print('non-ASCII characters:', sorted({c for c in body if ord(c) > 127}))
+
+# ---- line-level checks (comments removed; math, verbatim-like and command arguments masked) ----
+lines = s.split('\n')
+bib_start = next(i for i, l in enumerate(lines) if r'\begin{thebibliography}' in l)
+problems = []
+math_open = False          # display math spans lines
+tab_open = False           # inside a tabular, & separates cells
+for n, raw in enumerate(lines, 1):
+    line = re.sub(r'(?<!\\)%.*', '', raw)
+    if r'\begin{tabular}' in line:
+        tab_open = True
+    if r'\end{tabular}' in line:
+        tab_open = False
+    if re.search(r'\\begin\{(equation|align|algorithmic)\*?\}', line):
+        math_open = True
+    if re.search(r'\\end\{(equation|align|algorithmic)\*?\}', line):
+        math_open = False
+        continue
+    if math_open or n > bib_start + 1 and r'\url' in line:
+        continue
+    t = re.sub(r'\\\$', '', line)
+    if t.count('$') % 2 and not re.search(r'\\(begin|end)\{tabular', t):
+        problems.append((n, 'odd number of $ on the line (inline math split over lines?)', raw.strip()[:90]))
+    text = re.sub(r'\$[^$]*\$', ' ', t)                                   # drop inline math
+    text = re.sub(r'\\(label|ref|eqref|cite|includegraphics|url|graphicspath|begin|end|bibitem)(\[[^]]*\])?'
+                  r'\{[^}]*\}', ' ', text)
+    for ch, msg in (('#', 'unescaped #'), ('_', 'unescaped _ outside math'), ('^', '^ outside math')):
+        if re.search(r'(?<!\\)' + re.escape(ch), text):
+            problems.append((n, msg, raw.strip()[:90]))
+    if re.search(r'(?<!\\)&', text) and not tab_open:
+        problems.append((n, 'unescaped & outside a table', raw.strip()[:90]))
+print('line problems:')
+for p_ in problems:
+    print('  ', p_)
+
+# ---- table column counts ----
+def braced(text, i):
+    """Content of the {...} group starting at text[i] == '{', and the index after it."""
+    depth, j = 0, i
+    while True:
+        depth += {'{': 1, '}': -1}.get(text[j], 0)
+        j += 1
+        if depth == 0:
+            return text[i + 1:j - 1], j
+
+
+for m in re.finditer(r'\\begin\{tabular\}', body):
+    spec, k0 = braced(body, m.end())
+    content = body[k0:body.index(r'\end{tabular}', k0)]
+    spec = re.sub(r'@\{\}', '', spec)
+    spec = re.sub(r'[pmb]\{[^}]*\}', 'c', spec)
+    ncol = len(re.findall(r'[lcrX]', spec))
+    start_line = body[:m.start()].count('\n') + 1
+    for k, row in enumerate(re.split(r'\\\\', content)):
+        row_t = re.sub(r'\\(toprule|midrule|bottomrule|hline|cmidrule(\([^)]*\))?\{[^}]*\})', '', row).strip()
+        if not row_t:
+            continue
+        cells = len(re.findall(r'(?<!\\)&', row_t)) + 1
+        for mc in re.finditer(r'\\multicolumn\{(\d+)\}', row_t):
+            cells += int(mc.group(1)) - 1
+        if cells != ncol:
+            print(f'   table at line {start_line}: row {k + 1} has {cells} cells, spec has {ncol}: {row_t[:70]!r}')
+print('table check done')
+
+# ---- floats: every figure/table has a caption and a label after it ----
+for m in re.finditer(r'\\begin\{(figure|table)\}(.*?)\\end\{\1\}', body, re.S):
+    blk = m.group(2)
+    if r'\caption' not in blk or r'\label' not in blk:
+        print('   float without caption or label at line', body[:m.start()].count('\n') + 1)
+    elif blk.index(r'\label') < blk.index(r'\caption'):
+        print('   label before caption (wrong number) at line', body[:m.start()].count('\n') + 1)
+print('float check done')

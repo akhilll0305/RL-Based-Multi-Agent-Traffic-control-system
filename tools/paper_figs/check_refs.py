@@ -87,8 +87,11 @@ def main():
                     row['similarity'] = round(sim(title, row['crossref_title']), 2)
                     row['status'] = check_year('DOI in paper resolves' + ('' if row['similarity'] >= 0.9 else
                                                                           ' BUT title differs - check'))
-                else:
-                    row['status'] = f'DOI in paper does NOT resolve ({r.status_code})'
+                else:   # not a Crossref DOI (e.g. another registration agency): ask the DOI resolver itself
+                    h = requests.get(f'https://doi.org/api/handles/{given.group(1)}', headers=HDR, timeout=30)
+                    ok = h.ok and h.json().get('responseCode') == 1
+                    row.update(doi=given.group(1), status='DOI resolves at doi.org (not in Crossref; check title by hand)'
+                               if ok else f'DOI in paper does NOT resolve ({r.status_code})')
             else:
                 cands = []
                 for q in ({'query.bibliographic': text}, {'query.title': title}):   # second search: title only

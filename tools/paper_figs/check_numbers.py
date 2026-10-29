@@ -109,6 +109,8 @@ def derived():
     d['5037.7 cooperative throughput, mean over seeds'] = m.throughput_veh_h['grid4', 'cooperative']
     d['2.46 ms security layer (2460 us)'] = 2.460
     d['720 decisions = 3600 s / 5 s'] = 3600 / 5
+    d['358.2 old-scenario grid4 max-pressure (baselines/grid4_max_pressure.csv)'] = \
+        _r('outputs/results/baselines/grid4_max_pressure.csv').mean_time_in_system_all.mean()
     return d
 
 

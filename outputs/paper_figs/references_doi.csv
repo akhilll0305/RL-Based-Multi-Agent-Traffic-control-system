@@ -32,7 +32,7 @@ chen2025marl_fdi,Adversarial multi-agent reinforcement learning for proactive fa
 eghtesad2026adversarial,Adversarial reinforcement learning for detecting false data injection attacks in vehicular routing,2026,10.1109/ICCPS68698.2026.00013,DOI in paper resolves,Adversarial Reinforcement Learning for Detecting False Data Injection Attacks in Vehicular Routing,2026,1.0
 chandola2009anomaly,Anomaly detection: A survey,2009,10.1145/1541880.1541882,DOI in paper resolves,Anomaly detection: A survey,2009,1.0
 hochreiter1997lstm,Long short-term memory,1997,10.1162/neco.1997.9.8.1735,DOI in paper resolves,Long Short-Term Memory,1997,1.0
-sengan2023lstm,Improved LSTM-based anomaly detection model with cybertwin deep learning to detect cutting-edge cybersecurity attacks,2023,,not found,Machine Learning-Based Anomaly Detection Model for Cybersecurity Threat Detection,2024,0.55
+sengan2023lstm,Improved LSTM-based anomaly detection model with cybertwin deep learning to detect cutting-edge cybersecurity attacks,2023,10.22967/HCIS.2023.13.055,DOI resolves at doi.org (not in Crossref; check title by hand),,,
 jiang2025cnnlstm,A network anomaly traffic detection method based on CNN-LSTM,2025,10.1002/spy2.70033,DOI in paper resolves,"A Network Anomaly Traffic Detection Method Based on
                     <scp>CNN</scp>
                     ‐
