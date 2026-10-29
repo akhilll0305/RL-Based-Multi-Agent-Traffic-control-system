@@ -41,7 +41,8 @@ def best_file(sys_dir):
 def files(system):
     """Per-episode test CSV of every seed for one system."""
     if system == 'single':
-        return ['outputs/results/rl_eval/single_test_new_best.csv'] + [f'{MS}/test/single_s{s}.csv' for s in SEEDS[1:]]
+        # 6-input Phase 0 (the new seeds are 6-input too); seed 42 = its val-selected ep200
+        return ['outputs/results/rl_eval/single_test_old_best.csv'] + [f'{MS}/test/single_s{s}.csv' for s in SEEDS[1:]]
     seed42 = {'grid4': 'grid4_approach', 'cooperative': 'cooperative_approach', 'grid8': 'grid8_approach',
               'supervisor': 'supervisor_approach', 'global_supervisor': 'global_supervisor_approach'}[system]
     return [best_file(f'{T42}/{seed42}')] + [picked(system, s) for s in SEEDS[1:]]
