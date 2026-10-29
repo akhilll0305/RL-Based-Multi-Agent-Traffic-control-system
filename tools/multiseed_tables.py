@@ -109,6 +109,9 @@ def table(name, ref_label, ref_path, rows, metrics, note=''):
 M = list(LOWER_BETTER)
 table('multiseed_phase0', 'Webster', 'outputs/results/baselines/single_webster.csv',
       [('DDQN', files('single'))], M)
+# max-pressure is the best baseline on the single intersection (45.32 s vs Webster 45.47 s)
+table('multiseed_phase0_vs_mp', 'Max-pressure', 'outputs/results/baselines/single_max_pressure.csv',
+      [('DDQN', files('single'))], M)
 table('multiseed_grid4', 'Webster', f'{C}/baselines/grid4_webster.csv',
       [('Independent DDQN', files('grid4')), ('Cooperative DDQN', files('cooperative'))], M)
 table('multiseed_grid8', 'Webster', f'{C}/grid8_run/baselines/grid8_webster.csv',
@@ -130,12 +133,19 @@ def phase3(name, root, clean_of, title, suffix=''):
     clean = [clean_of(f'{RES}/{root}{sfx(s)}') for s in SEEDS]
     base = [summ(c, 'baseline', 'mean_time_in_system_all') for c in clean]
     unrel = [summ(c, 'unreliable', 'mean_time_in_system_all') for c in clean]
+    guard = [summ(c, 'guard', 'mean_time_in_system_all') for c in clean]
+    eb = sum(ep(c.replace('scenario_comparison.csv', 'baseline_results.csv')) for c in clean) / len(clean)
+    eg = sum(ep(c.replace('scenario_comparison.csv', 'guard_results.csv')) for c in clean) / len(clean)
+    p_guard = wilcoxon(eb.values, eg.values).pvalue
     lines = [f'**{title}**', '',
-             f'No attack: {ms(base)} s; unreliable network only: {ms(unrel)} s.', '',
-             '| Attack | Attack (no defence) | Attack + defence | Defence gain | Seeds where defence helps | p (Holm) '
+             f'No attack: {ms(base)} s; unreliable network only: {ms(unrel)} s; guard (detector on, no attack): '
+             f'{ms(guard)} s (guard − no attack {np.mean(np.array(guard) - base):+.2f} s, '
+             f'{int((np.array(guard) > base).sum())}/{len(SEEDS)} seeds worse, Wilcoxon p={p_guard:.3g}).', '',
+             '| Attack | Attack (no defence) | Attack cost | Seeds hurt | p cost (Holm) | Attack + defence '
+             '| Defence gain | Seeds where defence helps | p (Holm) '
              '| Secure (+ unreliable network) | Recall | Precision | FPR |',
-             '|---|---|---|---|---|---|---|---|---|---|']
-    rows, pv = [], []
+             '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
+    rows, pv, pc = [], [], []
     for a in ATTACKS:
         d = [f'{RES}/{root}{sfx(s)}/{a}{suffix}' for s in SEEDS]
         comp = [f'{x}/scenario_comparison.csv' for x in d]
@@ -144,18 +154,24 @@ def phase3(name, root, clean_of, title, suffix=''):
         ea = sum(ep(f'{x}/attack_results.csv') for x in d) / len(d)
         ed = sum(ep(f'{x}/defense_results.csv') for x in d) / len(d)
         pv.append(wilcoxon(ea.values, ed.values).pvalue)
-        rows.append(dict(attack=a, attack_tis=ms(att), defense_tis=ms(dfn), gain=float(np.mean(att - dfn)),
+        a_, b_ = ea.align(eb, join='inner')
+        pc.append(wilcoxon(a_.values, b_.values).pvalue)
+        rows.append(dict(attack=a, attack_tis=ms(att), cost=float(np.mean(att - np.array(base))),
+                         hurt=f'{int((att > np.array(base)).sum())}/{len(SEEDS)}',
+                         defense_tis=ms(dfn), gain=float(np.mean(att - dfn)),
                          helps=f'{int((dfn < att).sum())}/{len(SEEDS)}',
                          secure=ms([summ(c, 'secure', 'mean_time_in_system_all') for c in comp]),
                          recall=ms([summ(c, 'defense', 'recall') for c in comp]),
                          precision=ms([summ(c, 'defense', 'precision') for c in comp]),
                          fpr=ms([summ(c, 'defense', 'false_positive_rate') for c in comp])))
-    for r, p in zip(rows, holm(pv)):
-        r['p_holm'] = p
-        lines.append(f"| {r['attack']} | {r['attack_tis']} | {r['defense_tis']} | {r['gain']:+.2f} | {r['helps']} "
+    for r, p, q in zip(rows, holm(pv), holm(pc)):
+        r['p_holm'], r['p_cost_holm'] = p, q
+        lines.append(f"| {r['attack']} | {r['attack_tis']} | {r['cost']:+.2f} | {r['hurt']} | {q:.3g} "
+                     f"| {r['defense_tis']} | {r['gain']:+.2f} | {r['helps']} "
                      f"| {p:.3g} | {r['secure']} | {r['recall']} | {r['precision']} | {r['fpr']} |")
-    lines += ['', 'Time in system (s), mean ± sd over the 5 training seeds, 20 test episodes each. Defence gain = '
-              'attack − defence (positive = the defence helps). p = Wilcoxon attack vs defence on the 20 episodes '
+    lines += ['', 'Time in system (s), mean ± sd over the 5 training seeds, 20 test episodes each. Attack cost = '
+              'attack − no attack (positive = the attack hurts); p cost = Wilcoxon attack vs no attack, Holm over the '
+              '5 attacks. Defence gain = attack − defence (positive = the defence helps). p = Wilcoxon attack vs defence on the 20 episodes '
               'averaged over seeds, Holm-corrected over the 5 attacks. Recall / precision / FPR per screened sensor '
               'value.']
     pd.DataFrame(rows).to_csv(OUT / f'{name}.csv', index=False)

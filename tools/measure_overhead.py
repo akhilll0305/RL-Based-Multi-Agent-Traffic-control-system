@@ -1,64 +1,94 @@
+"""Model size, inference time and message size of the current system (CPU, one thread, batch 1).
+
+Input sizes follow the envs with approach inputs: single 6, grid4 independent 10 / cooperative 12, grid8 12,
+supervisor-system agent 10 + 1 signal; local supervisor 4 x 10 = 40, global 40 + 4 = 44. The security layer is
+timed as run in Phase 3: residual detector, full sensor (8-channel LSTM), spike rollback, defense mode.
+Run with CUDA_VISIBLE_DEVICES=-1.
+"""
 import sys, time, statistics
 sys.path.insert(0, "src")
 import torch, numpy as np
 from traffic_rl.core.network import DDQNNetwork
 from traffic_rl.supervisor.agent import SupervisorNetwork
 from traffic_rl.security.lstm import TrafficLSTM
+from traffic_rl.security.layer import SecurityLayer
 
 torch.set_num_threads(1)
-dev = torch.device("cpu")
+LSTM_CKPT = "outputs/checkpoints/security_full/lstm_predictor.pth"
+
 
 def nparams(m): return sum(p.numel() for p in m.parameters())
-def bytes_(m): return sum(p.numel()*p.element_size() for p in m.parameters())
 
-def bench(m, x, n=2000, warm=200):
-    m.eval()
-    with torch.no_grad():
-        for _ in range(warm): m(x)
-        ts=[]
-        for _ in range(n):
-            t0=time.perf_counter(); m(x); ts.append((time.perf_counter()-t0)*1e6)
+
+def timed(fn, n=2000, warm=200):
+    for _ in range(warm): fn()
+    ts = []
+    for _ in range(n):
+        t0 = time.perf_counter(); fn(); ts.append((time.perf_counter() - t0) * 1e6)
     ts.sort()
-    return statistics.mean(ts), ts[int(.5*n)], ts[int(.95*n)], ts[int(.99*n)]
+    return statistics.mean(ts), ts[int(.5 * n)], ts[int(.95 * n)], ts[int(.99 * n)]
 
-rows=[]
+
+def row(name, params, stats):
+    mu, p50, p95, p99 = stats
+    kb = f"{params * 4 / 1024:9.1f}" if params else f"{'-':>9s}"
+    print(f"{name:44s} {params if params else '-':>8} {kb} {mu:9.1f} {p50:8.1f} {p95:8.1f} {p99:8.1f}")
+
+
+lstm = TrafficLSTM.load(LSTM_CKPT)
+lstm.eval()
 models = {
- "DDQN local (6->128->128->2), Phase 0/1-indep": (DDQNNetwork(6,2,128), torch.zeros(1,6)),
- "DDQN local (8->128->128->2), Phase 1-coop":    (DDQNNetwork(8,2,128), torch.zeros(1,8)),
- "DDQN local (7->128->128->2), Phase 2":         (DDQNNetwork(7,2,128), torch.zeros(1,7)),
- "Supervisor local (24->64->64->4)":             (SupervisorNetwork(24,64,4), torch.zeros(1,24)),
- "Supervisor global (28->64->64->4)":            (SupervisorNetwork(28,64,4), torch.zeros(1,28)),
- "LSTM predictor (4->64, +Linear 64->4)":        (TrafficLSTM(4,64,1,4,device="cpu"), torch.zeros(1,20,4)),
+    "DDQN agent, single (6 inputs)": (DDQNNetwork(6, 2, 128), torch.zeros(1, 6)),
+    "DDQN agent, grid4 independent (10)": (DDQNNetwork(10, 2, 128), torch.zeros(1, 10)),
+    "DDQN agent, grid4 coop / grid8 (12)": (DDQNNetwork(12, 2, 128), torch.zeros(1, 12)),
+    "DDQN agent, supervisor system (11)": (DDQNNetwork(11, 2, 128), torch.zeros(1, 11)),
+    "Local supervisor (40 -> 64 -> 64 -> 4x4)": (SupervisorNetwork(40, 64, 4), torch.zeros(1, 40)),
+    "Global supervisor (44 -> 64 -> 64 -> 4x4)": (SupervisorNetwork(44, 64, 4), torch.zeros(1, 44)),
+    f"LSTM forecaster ({lstm.input_size} ch, {lstm.hidden_size} hidden, W=20)": (lstm, torch.zeros(1, 20, lstm.input_size)),
 }
-print(f"{'Model':46s} {'Params':>8s} {'KB(fp32)':>9s} {'mean us':>9s} {'p50':>8s} {'p95':>8s} {'p99':>8s}")
-tot=0
-for name,(m,x) in models.items():
-    m=m.to(dev); x=x.to(dev)
-    p=nparams(m); b=bytes_(m); mu,p50,p95,p99=bench(m,x)
-    print(f"{name:46s} {p:8d} {b/1024:9.1f} {mu:9.2f} {p50:8.2f} {p95:8.2f} {p99:8.2f}")
-
-# z-score cost (numpy, 4 lanes, window 20)
-h=np.random.rand(20,4).astype(np.float32); q=np.random.rand(4).astype(np.float32)
-for _ in range(500):
-    mu_=h.mean(0); sd=h.std(0)+1e-6; _=np.abs(q-mu_)/sd
-ts=[]
-for _ in range(20000):
-    t0=time.perf_counter(); mu_=h.mean(0); sd=h.std(0)+1e-6; z=np.abs(q-mu_)/sd; ts.append((time.perf_counter()-t0)*1e6)
-ts.sort()
-print(f"\nZ-score per intersection (4 lanes, W=20): mean {statistics.mean(ts):.2f} us, p95 {ts[int(.95*len(ts))]:.2f} us")
-
-# whole-network per-decision cost, Phase 2 8 intersections
-print("\n--- Per decision step (8 intersections), CPU single thread ---")
-q7=DDQNNetwork(7,2,128).eval(); s28=SupervisorNetwork(28,64,4).eval()
-x7=torch.zeros(1,7); x28=torch.zeros(1,28)
+print(f"CPU, 1 thread, batch 1, torch {torch.__version__}; times in microseconds\n")
+print(f"{'Model':44s} {'Params':>8s} {'KB(fp32)':>9s} {'mean':>9s} {'p50':>8s} {'p95':>8s} {'p99':>8s}")
 with torch.no_grad():
-    for _ in range(200):
-        s28(x28); q7(x7)
-    ts=[]
-    for _ in range(1000):
-        t0=time.perf_counter()
-        for _ in range(2): s28(x28)      # 2 supervisors
-        for _ in range(8): q7(x7)        # 8 local agents
-        ts.append((time.perf_counter()-t0)*1e6)
-ts.sort()
-print(f"2 supervisors + 8 agents: mean {statistics.mean(ts):.1f} us, p95 {ts[int(.95*len(ts))]:.1f} us  (decision interval = 5 000 000 us)")
+    for name, (m, x) in models.items():
+        m.eval()
+        row(name, nparams(m), timed(lambda: m(x)))
+
+# Security layer as in Phase 3: 8 intersections, 10-dim states, defense mode (attack + detection + correction)
+rng = np.random.default_rng(0)
+tls = [f"tls_{i}" for i in range(1, 9)]
+layer = SecurityLayer(mode="defense", attack_type="random", detector="residual", residual_threshold=8.0,
+                      persistence=1, spike_rollback=True, full_sensor=True, lstm_checkpoint=LSTM_CKPT)
+step = [0]
+
+
+def states():
+    return {t: np.concatenate([np.log1p(rng.poisson(5, 4)), [0, 0.5], np.log1p(rng.poisson(3, 4))]).astype(np.float32)
+            for t in tls}
+
+
+pool = [states() for _ in range(64)]
+
+
+def sec_step():
+    layer.process(pool[step[0] % 64], step[0]); step[0] += 1
+
+
+print()
+with torch.no_grad():
+    row("Security layer, 8 intersections per step", 0, timed(sec_step, n=2000, warm=200))
+
+    ag, sup = DDQNNetwork(11, 2, 128).eval(), SupervisorNetwork(44, 64, 4).eval()
+    xa, xs = torch.zeros(1, 11), torch.zeros(1, 44)
+
+    def control():
+        for _ in range(2): sup(xs)
+        for _ in range(8): ag(xa)
+    row("2 global supervisors + 8 agents per step", 0, timed(control, n=1000))
+
+print("\nDecision interval = 5 s = 5,000,000 us.")
+print("\nMessages per decision step (fp32 = 4 bytes per number), global-supervisor system:")
+up, down, summ = 8 * 10 * 4, 8 * 1 * 4, 2 * 4 * 4
+print(f"  agent -> supervisor : 8 x 10 numbers = {up} B")
+print(f"  supervisor -> agent : 8 x 1 number  = {down} B (an option index would need 1 byte)")
+print(f"  supervisor <-> peer : 2 x 4 numbers = {summ} B (0 B for the local supervisor)")
+print(f"  total               : {up + down + summ} B per 5 s = {(up + down + summ) / 5:.1f} B/s")

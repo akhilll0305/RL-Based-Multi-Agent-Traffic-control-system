@@ -1,0 +1,2 @@
+Row,seeds,mean_time_in_system_all,mean_time_in_system_all_delta,mean_time_in_system_all_beat,mean_waiting_time,mean_waiting_time_delta,mean_waiting_time_beat,throughput_veh_h,throughput_veh_h_delta,throughput_veh_h_beat,mean_time_in_system_all_p,mean_waiting_time_p,throughput_veh_h_p
+DDQN,5,45.21 ± 0.02,-0.10290843890854973,5/5,4.01 ± 0.02,-0.12843392281551136,5/5,3376.00 ± 0.20,0.5891816920943711,5/5,0.0031528472900390625,1.9073486328125e-05,0.46871014932909294

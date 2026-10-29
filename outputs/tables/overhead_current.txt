@@ -1,0 +1,21 @@
+CPU, 1 thread, batch 1, torch 2.6.0+cu124; times in microseconds
+
+Model                                          Params  KB(fp32)      mean      p50      p95      p99
+DDQN agent, single (6 inputs)                   17666      69.0      24.2     23.0     33.6     47.1
+DDQN agent, grid4 independent (10)              18178      71.0      24.7     23.1     28.2     64.4
+DDQN agent, grid4 coop / grid8 (12)             18434      72.0      24.2     22.9     28.4     43.5
+DDQN agent, supervisor system (11)              18306      71.5      23.7     22.8     27.7     39.8
+Local supervisor (40 -> 64 -> 64 -> 4x4)         7824      30.6      22.3     21.0     26.4     37.9
+Global supervisor (44 -> 64 -> 64 -> 4x4)        8080      31.6      35.9     22.7     69.5    109.8
+LSTM forecaster (8 ch, 64 hidden, W=20)         19464      76.0     153.8    132.1    300.4    387.1
+
+Security layer, 8 intersections per step            -         -    2460.1   2186.3   3871.4   5441.2
+2 global supervisors + 8 agents per step            -         -     431.0    347.7    893.7   1354.2
+
+Decision interval = 5 s = 5,000,000 us.
+
+Messages per decision step (fp32 = 4 bytes per number), global-supervisor system:
+  agent -> supervisor : 8 x 10 numbers = 320 B
+  supervisor -> agent : 8 x 1 number  = 32 B (an option index would need 1 byte)
+  supervisor <-> peer : 2 x 4 numbers = 32 B (0 B for the local supervisor)
+  total               : 384 B per 5 s = 76.8 B/s
