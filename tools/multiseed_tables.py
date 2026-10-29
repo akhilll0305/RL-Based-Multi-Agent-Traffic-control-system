@@ -114,6 +114,9 @@ table('multiseed_phase0_vs_mp', 'Max-pressure', 'outputs/results/baselines/singl
       [('DDQN', files('single'))], M)
 table('multiseed_grid4', 'Webster', f'{C}/baselines/grid4_webster.csv',
       [('Independent DDQN', files('grid4')), ('Cooperative DDQN', files('cooperative'))], M)
+# is cooperation better than independent control on grid4? (paired by training seed)
+table('multiseed_grid4_coop_vs_indep', 'Independent DDQN', files('grid4'),
+      [('Cooperative DDQN', files('cooperative'))], M)
 table('multiseed_grid8', 'Webster', f'{C}/grid8_run/baselines/grid8_webster.csv',
       [('DDQN', files('grid8')), ('Local supervisor', files('supervisor')),
        ('Global supervisor', files('global_supervisor'))], M)
