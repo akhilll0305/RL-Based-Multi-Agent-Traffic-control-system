@@ -123,8 +123,10 @@ FACTS = {'87': 'INRIX scorecard, cited', '0.0625': 'smallest two-sided Wilcoxon 
 
 def main():
     lines = TEX.read_text(encoding='utf-8').split('\n')
-    start = next(i for i, l in enumerate(lines) if r'\begin{abstract}' in l)
-    end = next(i for i, l in enumerate(lines) if r'\begin{thebibliography}' in l)
+    start = next((i for i, l in enumerate(lines) if r'\begin{abstract}' in l),
+                 next(i for i, l in enumerate(lines) if r'\begin{document}' in l))     # e.g. supplementary file
+    end = next(i for i, l in enumerate(lines) if r'\begin{thebibliography}' in l or r'\bibliographystyle{' in l
+               or r'\bibliography{' in l or r'\end{document}' in l)
     data_vals = {f: tokens(pathlib.Path(f).read_text(encoding='utf-8', errors='ignore')) for f in DATA}
     code_text = {f: re.sub(r'(?<=\d)_(?=\d)', '', pathlib.Path(f).read_text(encoding='utf-8', errors='ignore'))
                  for f in CODE}
@@ -133,6 +135,7 @@ def main():
     for i in range(start, end):
         raw = lines[i]
         s = re.sub(r'(?<!\\)%.*', '', raw)
+        s = re.sub(r'\\cite[a-z]*\*?(?:\[[^]]*\])*\{[^}]*\}', ' ', s)     # natbib \citep[..][..]{key2019}
         s = re.sub(r'\\(texttt|cite|ref|label|includegraphics|url|eqref)\{[^}]*\}', ' ', s)
         s = re.sub(r'\\(begin|end)\{[^}]*\}(\{[^}]*\})?', ' ', s)
         s = re.sub(r'(\d)\\,(\d{3})', r'\1\2', s)            # 17\,666 -> 17666

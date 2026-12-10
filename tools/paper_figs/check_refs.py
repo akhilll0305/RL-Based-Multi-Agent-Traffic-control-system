@@ -1,6 +1,8 @@
-"""Look up a DOI for every \\bibitem of main.tex on Crossref and write references_doi.csv.
+"""Look up a DOI for every reference of main.tex on Crossref and write references_doi.csv.
+References are the \\bibitem entries, or the .bib file named by \\bibliography{...} if there are none.
 For each entry: the DOI already in the text (checked to resolve on Crossref), else the best Crossref match for
 the title, with its title, year and a title-similarity score. similarity < 0.9 -> "not found" (check by hand).
+For a .bib file the first author's surname is also compared with Crossref's first author.
     python tools/paper_figs/check_refs.py      (from the repository root; needs internet)
 """
 import sys as _sys, pathlib as _pl
@@ -57,20 +59,54 @@ def year_of(m):
     return ''
 
 
+def bib_fields(entry):
+    """name -> value of a BibTeX entry (values in braces, nested braces allowed)."""
+    out, i = {}, 0
+    for m in re.finditer(r'(\w+)\s*=\s*\{', entry):
+        if m.start() < i:
+            continue
+        depth, j = 1, m.end()
+        while depth:
+            depth += {'{': 1, '}': -1}.get(entry[j], 0)
+            j += 1
+        out[m.group(1).lower()], i = entry[m.end():j - 1], j
+    return out
+
+
+def references(body):
+    """(key, text, title, year, doi, first-author surname) for every reference: from \\bibitem entries, or
+    from the .bib file named by \\bibliography{...} (the natbib/BibTeX version of the article)."""
+    if r'\begin{thebibliography}' in body:
+        bib = body[body.index(r'\begin{thebibliography}'):body.index(r'\end{thebibliography}')]
+        for key, raw in re.findall(r'\\bibitem\{([^}]+)\}(?:\s*%[^\n]*)?\n(.*?)(?=\n\s*\n|\Z)', bib, re.S):
+            text = clean(raw)
+            given = re.search(r'doi:\s*(10\.\S+?)\.?(\s|$)', raw)
+            no_doi = re.sub(r'doi:\s*\S+', '', text)
+            years = re.findall(r'(?<![-\d])(19[5-9]\d|20[0-2]\d)(?![-\d])', no_doi)   # not page ranges, not DOIs
+            yield key, text, title_of(text), int(years[-1]) if years else None, given.group(1) if given else '', ''
+        return
+    name = re.search(r'\\bibliography\{([^}]+)\}', body).group(1)
+    src = (TEX.parent / (name if name.endswith('.bib') else name + '.bib')).read_text(encoding='utf-8')
+    for m in re.finditer(r'@\w+\{([^,]+),(.*?)\n\}', src, re.S):
+        f = bib_fields(m.group(2))
+        first = clean(f.get('author', '').split(' and ')[0]).split(',')[0].strip()
+        title = clean(f.get('title', ''))
+        venue = clean(f.get('journal', f.get('booktitle', f.get('howpublished', ''))))
+        year = int(f['year']) if f.get('year', '').isdigit() else None
+        yield m.group(1), f'{first}, {title}, {venue}, {year}', title, year, f.get('doi', ''), first
+
+
+def surname(s):
+    return re.sub(r'[^a-z]', '', s.lower().replace('van ', ''))
+
+
 def main():
     body = TEX.read_text(encoding='utf-8')
-    bib = body[body.index(r'\begin{thebibliography}'):body.index(r'\end{thebibliography}')]
-    items = re.findall(r'\\bibitem\{([^}]+)\}(?:\s*%[^\n]*)?\n(.*?)(?=\n\s*\n|\Z)', bib, re.S)
     rows = []
-    for key, raw in items:
-        text = clean(raw)
-        given = re.search(r'doi:\s*(10\.\S+?)\.?(\s|$)', raw)
-        title = title_of(text)
-        no_doi = re.sub(r'doi:\s*\S+', '', text)
-        years = re.findall(r'(?<![-\d])(19[5-9]\d|20[0-2]\d)(?![-\d])', no_doi)   # not page ranges, not DOIs
-        paper_year = int(years[-1]) if years else None
+    for key, text, title, paper_year, doi_given, first_author in references(body):
+        given = re.match(r'(.*)', doi_given) if doi_given else None
         row = dict(key=key, title_in_paper=title, year_in_paper=paper_year, doi='', status='', crossref_title='',
-                   year='', similarity='')
+                   year='', similarity='', first_author_in_paper=first_author, crossref_first_author='')
 
         def check_year(status):   # a match from another year is probably another version or another paper
             return status if not paper_year or row['year'] == paper_year else status + ' BUT year differs - check'
@@ -87,6 +123,10 @@ def main():
                     row['similarity'] = round(sim(title, row['crossref_title']), 2)
                     row['status'] = check_year('DOI in paper resolves' + ('' if row['similarity'] >= 0.9 else
                                                                           ' BUT title differs - check'))
+                    authors = m.get('author') or [{}]
+                    row['crossref_first_author'] = authors[0].get('family', authors[0].get('name', ''))
+                    if first_author and surname(first_author) != surname(row['crossref_first_author']):
+                        row['status'] += ' BUT first author differs - check'
                 else:   # not a Crossref DOI (e.g. another registration agency): ask the DOI resolver itself
                     h = requests.get(f'https://doi.org/api/handles/{given.group(1)}', headers=HDR, timeout=30)
                     ok = h.ok and h.json().get('responseCode') == 1

@@ -14,8 +14,14 @@ s = TEX.read_text(encoding='utf-8')
 body = re.sub(r'(?<!\\)%.*', '', s)
 labels = re.findall(r'\\label\{([^}]+)\}', body)
 refs = set(re.findall(r'\\(?:ref|eqref|autoref)\{([^}]+)\}', body))
-cites = {k.strip() for g in re.findall(r'\\cite[pt]?\{([^}]+)\}', body) for k in g.split(',')}
-bibs = re.findall(r'\\bibitem\{([^}]+)\}', body)
+CITE = r'\\cite[a-z]*\*?(?:\[[^]]*\])*\{([^}]+)\}'          # \cite, natbib \citep[e.g.][]{..}, \citet, ...
+cites = {k.strip() for g in re.findall(CITE, body) for k in g.split(',')}
+bibs = re.findall(r'\\bibitem(?:\[[^]]*\])?\{([^}]+)\}', body)
+for name in re.findall(r'\\bibliography\{([^}]+)\}', body):     # BibTeX version: keys of the .bib file
+    bibfile = TEX.parent / (name if name.endswith('.bib') else name + '.bib')
+    print('bib file:', bibfile, 'found' if bibfile.exists() else 'MISSING')
+    if bibfile.exists():
+        bibs += re.findall(r'@\w+\{([^,\s]+),', bibfile.read_text(encoding='utf-8'))
 print('undefined refs:', sorted(refs - set(labels)))
 print('duplicate labels:', [k for k, v in collections.Counter(labels).items() if v > 1])
 print('labels never referenced:', sorted(set(labels) - refs))
@@ -39,7 +45,7 @@ print('non-ASCII characters:', sorted({c for c in body if ord(c) > 127}))
 
 # ---- line-level checks (comments removed; math, verbatim-like and command arguments masked) ----
 lines = s.split('\n')
-bib_start = next(i for i, l in enumerate(lines) if r'\begin{thebibliography}' in l)
+bib_start = next(i for i, l in enumerate(lines) if r'\begin{thebibliography}' in l or r'\bibliography{' in l)
 problems = []
 math_open = False          # display math spans lines
 tab_open = False           # inside a tabular, & separates cells
@@ -60,6 +66,7 @@ for n, raw in enumerate(lines, 1):
     if t.count('$') % 2 and not re.search(r'\\(begin|end)\{tabular', t):
         problems.append((n, 'odd number of $ on the line (inline math split over lines?)', raw.strip()[:90]))
     text = re.sub(r'\$[^$]*\$', ' ', t)                                   # drop inline math
+    text = re.sub(CITE, ' ', text)
     text = re.sub(r'\\(label|ref|eqref|cite|includegraphics|url|graphicspath|begin|end|bibitem|input)(\[[^]]*\])?'
                   r'\{[^}]*\}', ' ', text)
     for ch, msg in (('#', 'unescaped #'), ('_', 'unescaped _ outside math'), ('^', '^ outside math')):
@@ -102,7 +109,7 @@ print('table check done')
 
 # ---- floats: every figure/table has a caption and a label after it ----
 for m in re.finditer(r'\\begin\{(figure|table)\}(.*?)\\end\{\1\}', body, re.S):
-    blk = m.group(2)
+    blk = m.group(2).replace(r'\tbl{', r'\caption{')     # T&F interact: tables are captioned with \tbl{..}{..}
     if r'\caption' not in blk or r'\label' not in blk:
         print('   float without caption or label at line', body[:m.start()].count('\n') + 1)
     elif blk.index(r'\label') < blk.index(r'\caption'):
